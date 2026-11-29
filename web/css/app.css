@@ -253,3 +253,7 @@ html, body { min-height: var(--app-h, 100%); }
 .r-bottom { height: calc(46px + var(--sab)); padding-bottom: max(calc(var(--sab) - 10px), 0px); }
 .r-viewport { top: calc(var(--sat) + 52px); bottom: calc(50px + var(--sab)); }
 #reader.immersive .r-viewport { top: calc(var(--sat) + 26px); bottom: calc(18px + var(--sab)); }
+
+/* Khoảng trống phía trên và dưới vùng chữ (dễ đọc hơn) */
+.r-viewport { top: calc(var(--sat) + 46px + var(--vpad, 40px)); bottom: calc(46px + var(--sab) + var(--vpad, 40px)); }
+#reader.immersive .r-viewport { top: calc(var(--sat) + var(--vpad, 40px)); bottom: calc(var(--sab) + var(--vpad, 40px)); }

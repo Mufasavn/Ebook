@@ -56,12 +56,13 @@ export async function renderSettings(view, ctx) {
       row('Giãn dòng', stepper(p.lineHeight, (v) => v.toFixed(1), (v, d) => { const n = Math.round(Math.min(2.4, Math.max(1.2, v + d * 0.1)) * 10) / 10; set({ lineHeight: n }, true); return n; })),
       row('Cách đoạn', stepper(p.paraSpace, (v) => v.toFixed(1), (v, d) => { const n = Math.round(Math.min(2.5, Math.max(0, v + d * 0.1)) * 10) / 10; set({ paraSpace: n }, true); return n; })),
       row('Lề hai bên', stepper(p.margin, (v) => v + 'px', (v, d) => { const n = Math.min(60, Math.max(12, v + d * 4)); set({ margin: n }, true); return n; })),
+      row('Khoảng trống trên/dưới', stepper(p.vpad, (v) => v + 'px', (v, d) => { const n = Math.min(100, Math.max(0, v + d * 8)); set({ vpad: n }, true); return n; })),
       row('Căn lề', select(p.align, [['left', 'Căn trái'], ['justify', 'Căn đều']], (v) => set({ align: v }))),
       row('Thụt đầu dòng', switchEl(p.indent, (v) => set({ indent: v }))),
       row('Đảo chiều vuốt', switchEl(p.swipeReverse, (v) => set({ swipeReverse: v }, true)), p.swipeReverse ? 'Đang dùng: vuốt sang phải → trang sau' : 'Đang dùng: vuốt sang trái → trang sau'),
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: async () => {
         if (await confirmBox('Khôi phục kiểu chữ mặc định?', 'Đưa phông, cỡ chữ, giãn dòng, cách đoạn và lề về như ban đầu.', 'Khôi phục')) {
-          set({ font: 'times', fontSize: 20, lineHeight: 1.6, paraSpace: 1.1, margin: 34, align: 'left', indent: false }, true);
+          set({ font: 'times', fontSize: 20, lineHeight: 1.6, paraSpace: 1.1, margin: 34, vpad: 40, align: 'left', indent: false }, true);
         }
       } }, 'Khôi phục kiểu chữ mặc định')),
 

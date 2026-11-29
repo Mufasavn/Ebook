@@ -104,7 +104,7 @@ export function promptBox(title, value = '', okLabel = 'Lưu') {
 // ===== Cài đặt (lưu trên máy) =====
 const DEFAULTS = {
   theme: 'white', autoTheme: true, dayTheme: 'white', nightTheme: 'warm', nightStart: 19, dayStart: 6,
-  font: 'times', fontSize: 20, lineHeight: 1.6, paraSpace: 1.1, margin: 34, align: 'left', indent: false,
+  font: 'times', fontSize: 20, lineHeight: 1.6, paraSpace: 1.1, margin: 34, vpad: 40, align: 'left', indent: false,
   warmth: 0, dim: 0, swipeReverse: false, immersive: false,
   goal: 20, eyeBreak: true, keepAwake: true, proxyOK: false,
 };
@@ -112,7 +112,7 @@ const DEFAULTS = {
 // (Giá trị lạ từ file sao lưu hay localStorage bị bỏ qua → không thể chèn CSS/HTML.)
 const NUM = {
   nightStart: [0, 23, true], dayStart: [0, 23, true], fontSize: [10, 60, false], lineHeight: [1, 3, false],
-  paraSpace: [0, 3, false], margin: [0, 100, false], warmth: [0, 1, false], dim: [0, 1, false], goal: [1, 600, true],
+  paraSpace: [0, 3, false], margin: [0, 100, false], vpad: [0, 120, false], warmth: [0, 1, false], dim: [0, 1, false], goal: [1, 600, true],
 };
 const BOOL = ['autoTheme', 'indent', 'swipeReverse', 'immersive', 'eyeBreak', 'keepAwake', 'proxyOK'];
 export function sanitizePrefs(input) {

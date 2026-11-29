@@ -76,6 +76,7 @@ export async function openReader(bookId, onClose) {
     st.setProperty('--lh', p.lineHeight);
     st.setProperty('--ps', p.paraSpace + 'em');
     st.setProperty('--mg', p.margin + 'px');
+    st.setProperty('--vpad', p.vpad + 'px');
     st.setProperty('--font', font.css);
     st.setProperty('--align', p.align);
     root.classList.toggle('immersive', !!p.immersive);
@@ -430,6 +431,7 @@ export async function openReader(bookId, onClose) {
           row('Giãn dòng', stepper(p.lineHeight, (v) => v.toFixed(1), (v, d) => { const n = Math.round(Math.min(2.4, Math.max(1.2, v + d * 0.1)) * 10) / 10; set({ lineHeight: n }); return n; })),
           row('Cách đoạn', stepper(p.paraSpace, (v) => v.toFixed(1), (v, d) => { const n = Math.round(Math.min(2.5, Math.max(0, v + d * 0.1)) * 10) / 10; set({ paraSpace: n }); return n; })),
           row('Lề hai bên', stepper(p.margin, (v) => v + 'px', (v, d) => { const n = Math.min(60, Math.max(12, v + d * 4)); set({ margin: n }); return n; })),
+          row('Khoảng trống trên/dưới', stepper(p.vpad, (v) => v + 'px', (v, d) => { const n = Math.min(100, Math.max(0, v + d * 8)); set({ vpad: n }); return n; })),
           row('Căn lề', alignSel),
           row('Thụt đầu dòng', switchEl(p.indent, (v) => set({ indent: v }))),
         ] : null,
