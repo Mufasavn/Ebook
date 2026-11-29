@@ -1,13 +1,29 @@
 // Tiện ích chung: tạo phần tử, thông báo, bảng trượt, cài đặt
 export const $ = (s, r = document) => r.querySelector(s);
 
+// Chỉ cho phép link/ảnh an toàn: https, http (chỉ cho href), blob:, data:image, đường dẫn trong app.
+// Chặn javascript:, data:text/html… dù dữ liệu đến từ sách, file sao lưu hay kết quả tìm kiếm.
+export function safeUrl(u, { allowHttp = false, allowDataImage = true } = {}) {
+  if (typeof u !== 'string') return null;
+  const s = u.trim();
+  if (!s) return null;
+  if (allowDataImage && /^data:image\/(png|jpe?g|gif|webp|avif);/i.test(s)) return s;
+  let url;
+  try { url = new URL(s, location.href); } catch { return null; }
+  if (url.protocol === 'https:' || url.protocol === 'blob:') return s;
+  if (url.protocol === 'http:' && (allowHttp || url.origin === location.origin)) return s;
+  return null;
+}
+const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'poster']);
+
 export function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
+  for (let [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
+    if (URL_ATTRS.has(k)) { v = safeUrl(v, { allowHttp: k === 'href' }); if (v == null) continue; }
     if (k === 'class') el.className = v;
     else if (k === 'style') el.style.cssText = v;
-    else if (k === 'html') el.innerHTML = v; // chỉ dùng cho icon SVG viết sẵn
+    else if (k === 'html') el.innerHTML = v; // CHỈ dùng cho icon SVG viết sẵn trong mã — không bao giờ cho dữ liệu từ sách/mạng
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k in el && typeof v !== 'string') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
@@ -92,17 +108,48 @@ const DEFAULTS = {
   warmth: 0, dim: 0, swipeReverse: false, immersive: false,
   goal: 20, eyeBreak: true, keepAwake: true, proxyOK: false,
 };
+// Kiểm tra từng cài đặt: chỉ nhận khoá đã biết, đúng kiểu, trong khoảng hợp lệ.
+// (Giá trị lạ từ file sao lưu hay localStorage bị bỏ qua → không thể chèn CSS/HTML.)
+const NUM = {
+  nightStart: [0, 23, true], dayStart: [0, 23, true], fontSize: [10, 60, false], lineHeight: [1, 3, false],
+  paraSpace: [0, 3, false], margin: [0, 100, false], warmth: [0, 1, false], dim: [0, 1, false], goal: [1, 600, true],
+};
+const BOOL = ['autoTheme', 'indent', 'swipeReverse', 'immersive', 'eyeBreak', 'keepAwake', 'proxyOK'];
+export function sanitizePrefs(input) {
+  const out = {};
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
+  const themeIds = THEMES.map((t) => t.id);
+  for (const k of Object.keys(input)) {
+    if (!Object.prototype.hasOwnProperty.call(DEFAULTS, k)) continue;
+    const v = input[k];
+    if (k in NUM) {
+      const [lo, hi, int] = NUM[k];
+      if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+      out[k] = Math.min(hi, Math.max(lo, int ? Math.round(v) : v));
+    } else if (BOOL.includes(k)) {
+      if (typeof v === 'boolean') out[k] = v;
+    } else if (k === 'theme' || k === 'dayTheme' || k === 'nightTheme') {
+      if (themeIds.includes(v)) out[k] = v;
+    } else if (k === 'font') {
+      if (FONTS.some((f) => f.id === v)) out[k] = v;
+    } else if (k === 'align') {
+      if (v === 'left' || v === 'justify') out[k] = v;
+    }
+  }
+  return out;
+}
+
 let cache;
 export const prefs = {
   get() {
     if (!cache) {
-      try { cache = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('prefs') || '{}') }; }
+      try { cache = { ...DEFAULTS, ...sanitizePrefs(JSON.parse(localStorage.getItem('prefs') || '{}')) }; }
       catch { cache = { ...DEFAULTS }; }
     }
     return cache;
   },
   set(patch) {
-    cache = { ...prefs.get(), ...patch };
+    cache = { ...prefs.get(), ...sanitizePrefs(patch) };
     try { localStorage.setItem('prefs', JSON.stringify(cache)); } catch {}
     window.dispatchEvent(new CustomEvent('prefs'));
   },

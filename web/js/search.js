@@ -1,5 +1,5 @@
 import { downloadBook, importBuffer } from './importer.js';
-import { h, toast, busy } from './util.js';
+import { h, toast, busy, safeUrl } from './util.js';
 
 const SUGGEST = ['Truyện Kiều', 'Số đỏ', 'Tắt đèn', 'Chí Phèo', 'Lục Vân Tiên', 'Sherlock Holmes', 'Jules Verne'];
 let lastQuery = '';
@@ -17,11 +17,12 @@ async function searchWikisource(q) {
   const seen = new Set();
   const out = [];
   for (const hit of d.query?.search || []) {
+    if (typeof hit?.title !== 'string') continue;
     const root = hit.title.split('/')[0];
     if (seen.has(root)) continue;
     seen.add(root);
     out.push({
-      title: root, author: 'Wikisource', detail: hit.snippet.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"'),
+      title: root, author: 'Wikisource', detail: String(hit.snippet || '').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"'),
       download: `https://ws-export.wmcloud.org/?format=epub&lang=vi&page=${encodeURIComponent(root)}`,
     });
   }
@@ -30,14 +31,18 @@ async function searchWikisource(q) {
 
 async function searchGutenberg(q) {
   const d = await getJSON(`https://gutendex.com/books/?search=${encodeURIComponent(q)}`);
-  return (d.results || []).slice(0, 12).map((b) => {
-    const epub = Object.entries(b.formats).find(([k]) => k.startsWith('application/epub+zip'))?.[1];
-    return epub && {
-      title: b.title,
-      author: b.authors.map((a) => a.name.split(', ').reverse().join(' ')).join(', '),
-      detail: (b.languages || []).join(', ').toUpperCase(),
-      cover: b.formats['image/jpeg'],
-      download: epub.replace('http://', 'https://'),
+  // Dữ liệu từ máy chủ bên ngoài: chỉ nhận chữ và link https (ảnh bìa chỉ từ gutenberg.org)
+  const https = (u) => (typeof u === 'string' ? safeUrl(u.replace(/^http:\/\//i, 'https://'), { allowDataImage: false }) : null);
+  const gbCover = (u) => { const s = https(u); try { return s && /(^|\.)gutenberg\.org$/.test(new URL(s).hostname) ? s : null; } catch { return null; } };
+  return (Array.isArray(d.results) ? d.results : []).slice(0, 12).map((b) => {
+    const formats = b && typeof b.formats === 'object' && b.formats ? b.formats : {};
+    const epub = https(Object.entries(formats).find(([k]) => k.startsWith('application/epub+zip'))?.[1]);
+    return epub && typeof b.title === 'string' && {
+      title: b.title.slice(0, 300),
+      author: (Array.isArray(b.authors) ? b.authors : []).map((a) => String(a?.name || '').split(', ').reverse().join(' ')).join(', '),
+      detail: (Array.isArray(b.languages) ? b.languages : []).join(', ').toUpperCase(),
+      cover: gbCover(formats['image/jpeg']),
+      download: epub,
     };
   }).filter(Boolean);
 }
@@ -95,7 +100,7 @@ export function renderSearch(view, ctx) {
     }
     const { q, ws, gb } = lastResults;
     const parts = [
-      h('a', { class: 'btn btn-primary', style: 'width:100%;margin-top:14px;text-decoration:none', href: `https://www.google.com/search?q=${encodeURIComponent(q)}`, target: '_blank', rel: 'noopener' }, `🌐  Tìm “${q}” trên Google`),
+      h('a', { class: 'btn btn-primary', style: 'width:100%;margin-top:14px;text-decoration:none', href: `https://www.google.com/search?q=${encodeURIComponent(q)}`, target: '_blank', rel: 'noopener noreferrer' }, `🌐  Tìm “${q}” trên Google`),
     ];
     if (ws.length) parts.push(h('div', { class: 'section-title' }, 'Văn học Việt Nam · Wikisource'), h('div', { class: 'list' }, ws.map(row)));
     if (gb.length) parts.push(h('div', { class: 'section-title' }, 'Sách nước ngoài miễn phí · Gutenberg'), h('div', { class: 'list' }, gb.map(row)));

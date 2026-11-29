@@ -1,5 +1,5 @@
 import { db } from './db.js';
-import { h, toast, prefs, themeDots, switchEl, stepper, THEMES, FONTS, confirmBox } from './util.js';
+import { h, toast, prefs, themeDots, switchEl, stepper, THEMES, FONTS, confirmBox, sanitizePrefs, safeUrl } from './util.js';
 
 export async function renderSettings(view, ctx) {
   const p = prefs.get();
@@ -68,6 +68,7 @@ export async function renderSettings(view, ctx) {
     h('div', { class: 'section-title' }, 'Dữ liệu'),
     h('div', { class: 'list' },
       row('Sách trong máy', h('span', { class: 'muted' }, `${books.length} cuốn${usage ? ' · ' + usage : ''}`)),
+      row('Cho tải qua máy chủ trung gian', switchEl(p.proxyOK, (v) => set({ proxyOK: v })), 'Chỉ dùng khi trang gốc chặn tải trực tiếp. Tắt để luôn hỏi lại trước khi gửi link qua máy chủ khác.'),
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: exportBackup }, '⬇︎  Sao lưu dữ liệu ra file'),
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: () => importBackup(ctx) }, '⬆︎  Khôi phục từ file sao lưu')),
     h('p', { class: 'muted small', style: 'line-height:1.5' }, 'Sách và thống kê được lưu ngay trong iPhone, không gửi đi đâu. Nên sao lưu thỉnh thoảng (lưu vào iCloud Drive) để không mất dữ liệu nếu xoá app.'),
@@ -96,15 +97,78 @@ async function exportBackup() {
   toast('Đã tạo file sao lưu');
 }
 
+// ===== Kiểm tra file sao lưu =====
+// File sao lưu có thể bị sửa (hoặc do người khác gửi) → chỉ nhận đúng các trường app dùng,
+// đúng kiểu dữ liệu; mọi thứ khác bị bỏ.
+const isObj = (o) => o && typeof o === 'object' && !Array.isArray(o);
+const str = (v, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : '');
+const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const numOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const ID = /^[\w-]{1,64}$/;
+
+function cleanBook(b) {
+  if (!isObj(b) || typeof b.id !== 'string' || !ID.test(b.id)) return null;
+  const pos = isObj(b.pos) ? b.pos : {};
+  const cover = typeof b.cover === 'string' && /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(b.cover) ? b.cover : null;
+  return {
+    id: b.id, title: str(b.title, 500) || 'Sách', author: str(b.author, 500),
+    format: ['pdf', 'epub', 'txt'].includes(b.format) ? b.format : 'txt',
+    mode: b.mode === 'image' ? 'image' : 'text', reason: str(b.reason, 500), cover,
+    addedAt: num(b.addedAt, Date.now()), lastOpenedAt: numOrNull(b.lastOpenedAt),
+    pos: { s: Math.max(0, num(pos.s) | 0), b: Math.max(0, num(pos.b) | 0), page: Math.max(0, num(pos.page) | 0) },
+    progress: Math.min(1, Math.max(0, num(b.progress))), totalChars: Math.max(0, num(b.totalChars)),
+    pageCount: Math.max(0, num(b.pageCount) | 0), readSeconds: Math.max(0, num(b.readSeconds)),
+    finishedAt: numOrNull(b.finishedAt), warned: !!b.warned, source: safeUrl(b.source, { allowHttp: true, allowDataImage: false }) || '',
+  };
+}
+function cleanContent(c) {
+  if (!isObj(c) || typeof c.id !== 'string' || !ID.test(c.id) || !Array.isArray(c.sections)) return null;
+  const sections = c.sections.filter(isObj).map((s) => ({
+    title: str(s.title, 500), toc: !!s.toc, chapter: num(s.chapter) | 0,
+    blocks: (Array.isArray(s.blocks) ? s.blocks : []).filter((b) => isObj(b) && typeof b.x === 'string').map((b) => ({ t: b.t === 'h' ? 'h' : 'p', x: b.x.slice(0, 100000) })),
+  })).filter((s) => s.blocks.length);
+  return sections.length ? { id: c.id, sections } : null;
+}
+function cleanMark(m) {
+  if (!isObj(m) || typeof m.id !== 'string' || !ID.test(m.id) || typeof m.bookId !== 'string' || !ID.test(m.bookId)) return null;
+  const out = { id: m.id, bookId: m.bookId, label: str(m.label, 300), snippet: str(m.snippet, 300), createdAt: num(m.createdAt, Date.now()) };
+  if (typeof m.page === 'number') out.page = Math.max(0, m.page | 0);
+  else { out.s = Math.max(0, num(m.s) | 0); out.b = Math.max(0, num(m.b) | 0); }
+  return out;
+}
+function cleanSession(x) {
+  if (!isObj(x)) return null;
+  const date = numOrNull(x.date), seconds = numOrNull(x.seconds);
+  if (date == null || seconds == null || seconds < 0 || seconds > 86400) return null;
+  const out = { date, seconds, bookId: str(x.bookId, 64), title: str(x.title, 500) };
+  if (Number.isInteger(x.id) && x.id > 0) out.id = x.id;
+  return out;
+}
+const CLEAN = { books: cleanBook, contents: cleanContent, bookmarks: cleanMark, sessions: cleanSession };
+
 function importBackup(ctx) {
   const input = h('input', { type: 'file', accept: '.json,application/json' });
   input.onchange = async () => {
     try {
-      const data = JSON.parse(await input.files[0].text());
-      if (data.app !== 'docsach') throw new Error();
-      for (const store of ['books', 'contents', 'bookmarks', 'sessions']) for (const item of data[store] || []) await db.put(store, item);
-      if (data.prefs) prefs.set(data.prefs);
-      toast(`Đã khôi phục ${(data.books || []).length} cuốn sách`);
+      const f = input.files[0];
+      if (!f || f.size > 500 * 1048576) throw new Error();
+      const data = JSON.parse(await f.text());
+      if (!isObj(data) || data.app !== 'docsach') throw new Error();
+      let nBooks = 0;
+      for (const store of Object.keys(CLEAN)) {
+        if (!Array.isArray(data[store])) continue;
+        for (const raw of data[store]) {
+          const item = CLEAN[store](raw);
+          if (!item) continue;
+          await db.put(store, item);
+          if (store === 'books') nBooks++;
+        }
+      }
+      if (isObj(data.prefs)) {
+        const { proxyOK, ...rest } = sanitizePrefs(data.prefs); // quyền dùng máy chủ trung gian không khôi phục từ file
+        prefs.set(rest);
+      }
+      toast(`Đã khôi phục ${nBooks} cuốn sách`);
       ctx.refresh();
     } catch {
       toast('File sao lưu không hợp lệ');

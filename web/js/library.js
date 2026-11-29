@@ -6,9 +6,11 @@ const PALETTES = [['#8e5b3b', '#4e2f1f'], ['#2f5d62', '#1b3335'], ['#6b4e8c', '#
 
 export function coverEl(book) {
   const box = h('div', { class: 'cover' });
-  if (book.cover) box.append(h('img', { src: book.cover, alt: '', loading: 'lazy' }));
+  // Ảnh bìa chỉ nhận ảnh nhúng sẵn (data:image) do app tự tạo — không tải ảnh từ mạng
+  const cover = typeof book.cover === 'string' && /^data:image\/(png|jpe?g|gif|webp);/i.test(book.cover) ? book.cover : null;
+  if (cover) box.append(h('img', { src: cover, alt: '', loading: 'lazy' }));
   else {
-    const seed = [...book.title].reduce((a, c) => a + c.codePointAt(0), 0);
+    const seed = [...String(book.title || '')].reduce((a, c) => a + c.codePointAt(0), 0);
     const [a, b] = PALETTES[seed % PALETTES.length];
     box.append(h('div', { class: 'gen', style: `background:linear-gradient(135deg,${a},${b})` }, h('b', {}, book.title), book.author ? h('small', {}, book.author) : null));
   }
