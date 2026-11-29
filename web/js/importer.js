@@ -210,7 +210,9 @@ export async function importBuffer(buf, name, onProgress = () => {}, sourceUrl =
   const id = uid();
   const sections = res.sections;
   // File không có chữ nào (EPUB toàn ảnh, TXT rỗng) → báo ngay, không lưu một cuốn sách mở ra trống trơn
-  if (res.mode === 'text' && !sections.length) throw new Error('Không tìm thấy chữ nào trong file này.');
+  const noText = !sections.length || textLen(sections) === 0 ||
+    (sections.length === 1 && sections[0].blocks.length === 1 && sections[0].blocks[0].x === '(Không có nội dung)');
+  if (res.mode === 'text' && noText) throw new Error('Không tìm thấy chữ nào trong file này.');
   const book = {
     id,
     title: usableTitle(res.title) || titleFromName(name),
