@@ -75,8 +75,7 @@ export function renderSearch(view, ctx) {
     if (!lastResults) {
       results.replaceChildren(
         h('div', { class: 'section-title' }, 'Gợi ý'),
-        h('div', { class: 'chips', style: 'flex-wrap:wrap;margin-top:0' }, SUGGEST.map((s) => h('button', { class: 'chip', onclick: () => run(s) }, s))),
-        tips());
+        h('div', { class: 'chips', style: 'flex-wrap:wrap;margin-top:0' }, SUGGEST.map((s) => h('button', { class: 'chip', onclick: () => run(s) }, s))));
       return;
     }
     const { q, ws, gb } = lastResults;
@@ -86,16 +85,8 @@ export function renderSearch(view, ctx) {
     if (ws.length) parts.push(h('div', { class: 'section-title' }, 'Văn học Việt Nam · Wikisource'), h('div', { class: 'list' }, ws.map(row)));
     if (gb.length) parts.push(h('div', { class: 'section-title' }, 'Sách nước ngoài miễn phí · Gutenberg'), h('div', { class: 'list' }, gb.map(row)));
     if (!ws.length && !gb.length) parts.push(h('p', { class: 'muted' }, 'Không thấy trong các kho sách miễn phí. Hãy thử tìm trên Google ở trên.'));
-    parts.push(tips());
     results.replaceChildren(...parts);
   };
-  const tips = () => h('div', { class: 'card', style: 'margin-top:22px' },
-    h('div', { style: 'font-weight:700;margin-bottom:6px' }, '💡 Đọc sách tìm được trên mạng'),
-    h('div', { class: 'muted small', style: 'line-height:1.6' },
-      '1. Bấm “Tải về máy” hoặc tìm trên Google, mở trang có file PDF và tải về.', h('br'),
-      '2. Nếu Safari mở file: bấm Chia sẻ → Lưu vào Tệp.', h('br'),
-      '3. Vào Thư viện bấm “Tải file lên” → chọn file ở mục Gần đây.'));
-
   input.onkeydown = (e) => { if (e.key === 'Enter') run(input.value); };
   view.replaceChildren(
     h('h1', { class: 'page-title' }, 'Tìm sách'),

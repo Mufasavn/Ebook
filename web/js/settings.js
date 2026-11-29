@@ -10,8 +10,6 @@ export async function renderSettings(view, ctx) {
   const range = (val, on) => { const r = h('input', { type: 'range', min: 0, max: 1, step: 0.05 }); r.value = val; r.oninput = () => on(parseFloat(r.value)); return r; };
   const hours = (from, to) => Array.from({ length: to - from }, (_, i) => [from + i, String(from + i).padStart(2, '0') + ':00']);
 
-  let usage = '';
-  try { const est = await navigator.storage.estimate(); usage = `${(est.usage / 1048576).toFixed(1)} MB`; } catch {}
   const books = await db.all('books');
   const standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 
@@ -68,11 +66,10 @@ export async function renderSettings(view, ctx) {
 
     h('div', { class: 'section-title' }, 'Dữ liệu'),
     h('div', { class: 'list' },
-      row('Sách trong máy', h('span', { class: 'muted' }, `${books.length} cuốn${usage ? ' · ' + usage : ''}`)),
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: exportBackup }, '⬇︎  Sao lưu dữ liệu ra file'),
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: () => importBackup(ctx) }, '⬆︎  Khôi phục từ file sao lưu')),
     h('p', { class: 'muted small', style: 'line-height:1.5' }, 'Sách và thống kê được lưu ngay trong iPhone, không gửi đi đâu. Nên sao lưu thỉnh thoảng (lưu vào iCloud Drive) để không mất dữ liệu nếu xoá app.'),
-    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản 1.7'),
+    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản 1.8'),
   ].filter(Boolean));
 }
 
