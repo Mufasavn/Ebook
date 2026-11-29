@@ -71,7 +71,7 @@ export async function renderLibrary(view, ctx) {
     fileInput,
     h('div', { class: 'or' }, 'hoặc nhập link'),
     h('div', { class: 'field' }, linkInput, h('button', { class: 'btn btn-ghost', onclick: doLink }, 'Tải về')),
-    h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Hỗ trợ link Google Drive (cần thêm khoá API trong Cài đặt, 1 lần), Dropbox và link file .pdf trực tiếp.'),
+    h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Hỗ trợ link Google Drive (chia sẻ “Bất kỳ ai có đường liên kết”), Dropbox và link file .pdf trực tiếp.'),
     h('details', { style: 'margin-top:10px' },
       h('summary', { class: 'small', style: 'color:var(--accent);font-weight:600' }, 'Thêm sách vừa tải trong Safari / Zalo / Messenger?'),
       h('div', { class: 'muted small', style: 'line-height:1.6;margin-top:6px' },
