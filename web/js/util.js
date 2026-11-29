@@ -1,0 +1,166 @@
+// Tiện ích chung: tạo phần tử, thông báo, bảng trượt, cài đặt
+export const $ = (s, r = document) => r.querySelector(s);
+
+export function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
+    else if (k === 'html') el.innerHTML = v; // chỉ dùng cho icon SVG viết sẵn
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k in el && typeof v !== 'string') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c == null || c === false) continue;
+    el.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+let toastTimer;
+export function toast(msg, ms = 2600) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+export function busy(text) {
+  const label = h('div', { class: 'small' }, text);
+  const bar = h('i');
+  const el = h('div', { class: 'busy' }, h('div', {}, h('div', { class: 'spinner' }), label, h('div', { class: 'bar' }, bar)));
+  document.body.append(el);
+  return {
+    update(p, t) { if (p != null) bar.style.width = Math.round(p * 100) + '%'; if (t) label.textContent = t; },
+    close() { el.remove(); },
+  };
+}
+
+export function sheet(title, body, { onClose } = {}) {
+  const root = $('#sheets');
+  const back = h('div', { class: 'sheet-backdrop' });
+  const closeBtn = h('button', { class: 'btn-plain', style: 'font-size:16px;font-family:var(--sans);font-weight:600' }, 'Đóng');
+  const el = h('div', { class: 'sheet' }, h('div', { class: 'grab' }), h('h3', {}, h('span', {}, title), closeBtn), body);
+  const close = () => { back.remove(); el.remove(); onClose && onClose(); };
+  back.onclick = close;
+  closeBtn.onclick = close;
+  root.append(back, el);
+  return { close, el };
+}
+
+export function actionSheet(title, actions) {
+  const s = sheet(title, h('div', { class: 'actions' }, actions.map((a) =>
+    h('button', { class: 'btn' + (a.danger ? ' btn-danger' : ''), onclick: () => { s.close(); a.onClick(); } }, a.label)
+  )));
+  return s;
+}
+
+export function confirmBox(title, message, okLabel = 'Đồng ý', danger = false) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    const s = sheet(title, h('div', {},
+      h('p', { class: 'muted', style: 'margin-top:0;line-height:1.5' }, message),
+      h('button', { class: 'btn ' + (danger ? 'btn-danger' : 'btn-primary'), style: 'width:100%;margin-top:6px' + (danger ? ';border:1.5px solid currentColor' : ''), onclick: () => { finish(true); s.close(); } }, okLabel),
+      h('button', { class: 'btn btn-plain', style: 'width:100%;margin-top:6px', onclick: () => s.close() }, 'Huỷ'),
+    ), { onClose: () => finish(false) });
+  });
+}
+
+export function promptBox(title, value = '', okLabel = 'Lưu') {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    const input = h('input', { value, style: 'width:100%' });
+    const s = sheet(title, h('div', {},
+      h('div', { class: 'field' }, input),
+      h('button', { class: 'btn btn-primary', style: 'width:100%;margin-top:12px', onclick: () => { finish(input.value.trim()); s.close(); } }, okLabel),
+    ), { onClose: () => finish(null) });
+    setTimeout(() => input.focus(), 250);
+  });
+}
+
+// ===== Cài đặt (lưu trên máy) =====
+const DEFAULTS = {
+  theme: 'white', autoTheme: true, dayTheme: 'white', nightTheme: 'warm', nightStart: 19, dayStart: 6,
+  font: 'times', fontSize: 20, lineHeight: 1.6, paraSpace: 1.1, margin: 34, align: 'left', indent: false,
+  warmth: 0, dim: 0, swipeReverse: false, immersive: false,
+  goal: 20, eyeBreak: true, keepAwake: true, proxyOK: false,
+};
+let cache;
+export const prefs = {
+  get() {
+    if (!cache) {
+      try { cache = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('prefs') || '{}') }; }
+      catch { cache = { ...DEFAULTS }; }
+    }
+    return cache;
+  },
+  set(patch) {
+    cache = { ...prefs.get(), ...patch };
+    try { localStorage.setItem('prefs', JSON.stringify(cache)); } catch {}
+    window.dispatchEvent(new CustomEvent('prefs'));
+  },
+};
+
+export const THEMES = [
+  { id: 'white', name: 'Trắng', bg: '#ffffff', fg: '#1d1d1d', dark: false },
+  { id: 'paper', name: 'Giấy', bg: '#f6efdf', fg: '#3e3326', dark: false },
+  { id: 'green', name: 'Xanh dịu', bg: '#e4eddc', fg: '#2d3a2a', dark: false },
+  { id: 'night', name: 'Đêm', bg: '#1f1f21', fg: '#c4c4c6', dark: true },
+  { id: 'warm', name: 'Đêm ấm', bg: '#1c1a17', fg: '#cbb99b', dark: true },
+  { id: 'black', name: 'Đen', bg: '#000000', fg: '#8e8e8e', dark: true },
+];
+
+export const FONTS = [
+  { id: 'times', name: 'Times New Roman', css: '"Times New Roman", Times, serif' },
+  { id: 'charter', name: 'Charter', css: 'Charter, "Bitstream Charter", Georgia, serif' },
+  { id: 'georgia', name: 'Georgia', css: 'Georgia, serif' },
+  { id: 'palatino', name: 'Palatino', css: 'Palatino, "Palatino Linotype", serif' },
+  { id: 'newyork', name: 'New York', css: 'ui-serif, "New York", Georgia, serif' },
+  { id: 'sans', name: 'San Francisco', css: '-apple-system, "SF Pro Text", "Helvetica Neue", sans-serif' },
+];
+
+export function currentTheme(p = prefs.get(), date = new Date()) {
+  let id = p.theme;
+  if (p.autoTheme) {
+    const hr = date.getHours();
+    const day = p.dayStart < p.nightStart ? hr >= p.dayStart && hr < p.nightStart : !(hr >= p.nightStart && hr < p.dayStart);
+    id = day ? p.dayTheme : p.nightTheme;
+  }
+  return THEMES.find((t) => t.id === id) || THEMES[0];
+}
+
+export function themeDots(selected, onPick, list = THEMES) {
+  return h('div', { class: 'theme-dots' }, list.map((t) =>
+    h('button', { class: 'theme-dot' + (t.id === selected ? ' sel' : ''), onclick: () => onPick(t.id) },
+      h('i', { style: `background:${t.bg};color:${t.fg}` }, 'Aa'), t.name)
+  ));
+}
+
+export function switchEl(checked, onChange) {
+  const input = h('input', { type: 'checkbox' });
+  input.checked = !!checked;
+  input.onchange = () => onChange(input.checked);
+  return h('label', { class: 'switch' }, input, h('span'));
+}
+
+export function stepper(value, fmt, onStep) {
+  const b = h('b', {}, fmt(value));
+  let v = value;
+  const step = (d) => { v = onStep(v, d); b.textContent = fmt(v); };
+  return h('span', { class: 'stepper' },
+    h('button', { onclick: () => step(-1) }, '−'), b, h('button', { onclick: () => step(1) }, '+'));
+}
+
+export function fmtDuration(sec) {
+  const m = Math.round(sec / 60);
+  return m >= 60 ? `${Math.floor(m / 60)} giờ ${m % 60} phút` : `${m} phút`;
+}
+
+export function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
