@@ -20,7 +20,9 @@ jobs:
           fetch-depth: 0
       - name: Tạo các Release còn thiếu
         env:
-          GH_TOKEN: ${{ github.token }}
+          # Cần token cá nhân (secret RELEASE_TOKEN) có quyền Contents + Workflows:
+          # mọi phiên bản đều chứa file .github/workflows nên GITHUB_TOKEN không gắn nhãn được.
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
         run: |
           set -euo pipefail
           mkdir -p out
