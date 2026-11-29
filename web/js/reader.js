@@ -1,6 +1,6 @@
 // Trình đọc: chia trang như sách giấy, vuốt để lật, giao diện dễ đọc
 import { db } from './db.js';
-import { openPdf, renderPageToCanvas } from './pdfreflow.js';
+import { openPdf, renderPageToCanvas, needsVietFix, fixViet } from './pdfreflow.js';
 import { addSession, todaySeconds } from './stats.js';
 import { $, h, toast, sheet, confirmBox, prefs, currentTheme, themeDots, switchEl, stepper, FONTS, THEMES, uid } from './util.js';
 
@@ -19,6 +19,14 @@ export async function openReader(bookId, onClose) {
   const book = await db.get('books', bookId);
   if (!book) return toast('Không tìm thấy sách');
   const content = book.mode === 'text' ? await db.get('contents', bookId) : null;
+  if (content && book.format === 'pdf') {
+    // Sửa lỗi chữ cho sách đã nhập bằng bản cũ
+    const all = content.sections.map((s) => s.blocks.map((b) => b.x).join(' ')).join(' ');
+    if (needsVietFix(all)) {
+      for (const s of content.sections) { s.title = fixViet(s.title); for (const b of s.blocks) b.x = fixViet(b.x); }
+      await db.put('contents', content);
+    }
+  }
   const root = $('#reader');
   root.textContent = '';
   root.hidden = false;

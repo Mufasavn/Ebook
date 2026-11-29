@@ -234,3 +234,12 @@ input, select { font: inherit; color: inherit; }
 .eyebreak b.count { display: block; font-size: 44px; font-family: var(--serif); margin: 8px 0 14px; }
 .tiles .card + .card, .tiles .card { margin-top: 0; }
 #reader ~ #toast, #toast { bottom: calc(84px + var(--sab)); }
+
+/* Số đẹp hơn: phông tròn của iPhone, chữ số đều nhau */
+.num, .tile b, .ring .c b, .stepper b, .bars .b span, .r-bottom .pos, .r-top .right {
+  font-family: ui-rounded, "SF Pro Rounded", -apple-system, "Helvetica Neue", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.tile b { font-size: 34px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.15; margin-top: 6px; }
+.tile .ic { font-size: 20px; }
+.ring .c b { font-size: 36px; font-weight: 700; line-height: 1; }

@@ -123,6 +123,7 @@ async function bookMenu(book, ctx) {
     { label: '📖  Đọc', onClick: () => ctx.openBook(book.id) },
     { label: book.finishedAt ? '↩︎  Đánh dấu chưa đọc xong' : '✓  Đánh dấu đã đọc xong', onClick: () => { book.finishedAt = book.finishedAt ? null : Date.now(); save(); } },
     { label: '⏮  Đọc lại từ đầu', onClick: () => { book.pos = { s: 0, b: 0, page: 0 }; book.progress = 0; book.finishedAt = null; save(); } },
+    ...(book.format !== 'txt' ? [{ label: '🔄  Chuyển đổi lại (sửa lỗi chữ, đoạn văn)', onClick: () => reprocess(book, ctx) }] : []),
     { label: '✏️  Đổi tên', onClick: async () => {
       const t = await promptBox('Đổi tên sách', book.title);
       if (t) { book.title = t; save(); }
@@ -141,4 +142,24 @@ async function bookMenu(book, ctx) {
       }
     } },
   ]);
+}
+
+// Xử lý lại sách từ file gốc bằng bộ chuyển đổi mới nhất
+async function reprocess(book, ctx) {
+  const f = await db.get('files', book.id);
+  if (!f) return toast('Không còn file gốc của sách này');
+  const b = busy('Đang chuyển đổi lại…');
+  try {
+    const buf = await f.blob.arrayBuffer();
+    const nb = await importBuffer(buf, book.title + '.' + book.format, (p) => b.update(p), book.source);
+    Object.assign(nb, { title: book.title, author: book.author || nb.author, readSeconds: book.readSeconds, lastOpenedAt: book.lastOpenedAt, finishedAt: book.finishedAt, addedAt: book.addedAt });
+    await db.put('books', nb);
+    await deleteBook(book.id);
+    toast('Đã chuyển đổi lại sách');
+    ctx.refresh();
+  } catch (e) {
+    toast(e.message || 'Không chuyển đổi được', 5000);
+  } finally {
+    b.close();
+  }
 }

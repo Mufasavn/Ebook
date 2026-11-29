@@ -95,6 +95,15 @@ function looksGarbled(text) {
   return odd / letters > 0.04;
 }
 
+// Một số PDF tiếng Việt gắn sai mã chữ: à á â ã bị nhận thành { | } ~
+const VIET_FIX = { '{': 'à', '|': 'á', '}': 'â', '~': 'ã' };
+export function needsVietFix(text) {
+  const hits = (text.match(/\p{L}[{|}~]|[{|}~]\p{L}/gu) || []).length;
+  const letters = (text.match(LETTERS) || []).length || 1;
+  return hits >= 5 && hits / letters > 0.0015;
+}
+export function fixViet(text) { return text.replace(/[{|}~]/g, (c) => VIET_FIX[c]); }
+
 export async function pdfToBook(pdf, onProgress = () => {}) {
   const pages = [];
   let totalChars = 0;
@@ -109,6 +118,8 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
     if (i % 4 === 0 || i === pdf.numPages) onProgress(i / pdf.numPages);
   }
 
+  const allText = pages.flatMap((p) => p.lines.map((l) => l.text)).join(' ');
+  if (needsVietFix(allText)) for (const p of pages) for (const l of p.lines) l.text = fixViet(l.text);
   const sample = pages.slice(0, 30).flatMap((p) => p.lines.map((l) => l.text)).join(' ');
   if (totalChars < pdf.numPages * 40) return { mode: 'image', reason: 'scan' };
   if (looksGarbled(sample)) return { mode: 'image', reason: 'font' };
@@ -187,6 +198,7 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
         if (i > 0 && before > lineGap * 1.45) startNew = true;
         else if (indent > body * 0.9 && indent < width * 0.5) startNew = true;
         else if (prevShort && (SENT_END.test(prev.text) || DIALOG_START.test(line.text))) startNew = true;
+        else if (prev.right - prev.xEnd > width * 0.25) startNew = true;
         else if (SENT_END.test(prev.text) && DIALOG_START.test(line.text)) startNew = true;
       }
       if (startNew) {
