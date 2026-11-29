@@ -1,0 +1,40 @@
+name: Tạo Releases
+
+# Đọc danh sách phiên bản trong releases/releases.tsv và tạo GitHub Release
+# (kèm file nén mã nguồn) cho phiên bản nào chưa có.
+on:
+  push:
+    branches: [ main, 'claude/**' ]
+    paths: [ 'releases/releases.tsv', '.github/workflows/releases.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tạo các Release còn thiếu
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          grep -v '^#' releases/releases.tsv | while IFS=$'\t' read -r tag sha dir kind title notes; do
+            [ -z "$tag" ] && continue
+            if gh release view "$tag" >/dev/null 2>&1; then echo "Đã có $tag"; continue; fi
+            full=$(git rev-parse "$sha^{commit}")
+            zip="out/DocSach-$tag.zip"
+            if [ "$dir" = "." ]; then git archive --format=zip --prefix="DocSach-$tag/" -o "$zip" "$full";
+            else git archive --format=zip --prefix="DocSach-$tag/" -o "$zip" "$full" "$dir"; fi
+            printf '%b\n\nCommit: %s\n' "$notes" "$full" > out/notes.md
+            flags=(--latest=false)
+            [ "$kind" = "latest" ] && flags=(--latest)
+            [ "$kind" = "pre" ] && flags=(--prerelease --latest=false)
+            gh release create "$tag" "$zip" --target "$full" --title "$title" --notes-file out/notes.md "${flags[@]}"
+            echo "Đã tạo $tag"
+          done

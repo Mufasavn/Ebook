@@ -1,0 +1,12 @@
+# tag	commit	thư mục đóng gói	loại (latest|normal|pre)	tiêu đề	ghi chú (\n = xuống dòng)
+ios-0.1	a50fbc8	.	pre	App iOS gốc (SwiftUI)	Bản app iOS đầu tiên (SwiftUI): thư viện, tìm sách, đọc PDF/EPUB, dịch, thói quen đọc.\nCần máy Mac/Apple ID để ký và cài. Không dùng tiếp – đã chuyển sang web app.
+v1.0	64eb291	web	normal	Đọc Sách 1.0 – Web app đầu tiên	- Web app cài lên màn hình chính iPhone (PWA), dùng khi không có mạng\n- Chuyển PDF sang dạng chữ dễ đọc, vuốt lật trang\n- Tải file lên, lưu trang, thói quen đọc, thống kê năm, chống mỏi mắt
+v1.1	62fb5bc	web	normal	Đọc Sách 1.1 – Sửa lỗi chữ, bảo mật	- Sửa chữ có dấu bị lỗi phông ({ | } ~ → à á â ã)\n- Tách mục lục, thơ; số đẹp hơn\n- Tăng cường bảo mật (CSP, kiểm tra file sao lưu)\n- Cải thiện chuyển đổi PDF/TXT theo kết quả kiểm thử
+v1.2	c09a2c8	web	normal	Đọc Sách 1.2 – Bố cục & PDF tốt hơn	- Sửa lỗi chữ PDF bị hỏng một phần (kiểm tra âm tiết tiếng Việt)\n- Sửa khoảng hở chân trang trên iOS 26, hạ thanh công cụ\n- Sửa chữ ƣ → ư, đoạn văn bị cắt, chú thích lặp\n- Khoảng trống phía trên/dưới vùng chữ (chỉnh được)
+v1.3	a261099	web	normal	Đọc Sách 1.3 – Cập nhật ngay	- App nhận bản mới ngay khi mở lại\n- Bỏ chữ “null” ở Cài đặt, hiện số phiên bản
+v1.4	79e10ad	web	normal	Đọc Sách 1.4 – Trang đã lưu & Ghi chú	- Bảng Mục lục | Trang đã lưu | Ghi chú khi đọc\n- Ghi chú gắn với trang, thêm/sửa/xoá\n- Sửa kẹt khi tải link, thêm nút Huỷ
+v1.5	9e22326	web	pre	Đọc Sách 1.5 – Google Drive API (cất riêng)	Bản thử nghiệm, KHÔNG dùng tiếp (nhánh chính đi từ 1.4 → 1.6).\n- Tải link Google Drive qua Drive API, cần khoá API miễn phí\n- Hướng dẫn: archive/ban-1.5-drive-api/HUONG-DAN.md
+v1.6	b2b3282	web	normal	Đọc Sách 1.6 – Chỉ tải file lên	- Phát triển từ 1.4, bỏ tải sách bằng link\n- Thư viện chỉ còn nút “Tải file lên”
+v1.7	0025884	web	normal	Đọc Sách 1.7	- Canh giữa mục Thêm sách\n- Sửa vòng chọn màu nền bị cắt góc
+v1.8	434ae07	web	normal	Đọc Sách 1.8	- Bỏ khung hướng dẫn ở Tìm sách
+v1.9	110b31a	web	latest	Đọc Sách 1.9	- “Sách trong máy” chỉ tính dung lượng sách (không tính phần mềm app)
