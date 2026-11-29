@@ -257,3 +257,12 @@ html, body { min-height: var(--app-h, 100%); }
 /* Khoảng trống phía trên và dưới vùng chữ (dễ đọc hơn) */
 .r-viewport { top: calc(var(--sat) + 46px + var(--vpad, 40px)); bottom: calc(46px + var(--sab) + var(--vpad, 40px)); }
 #reader.immersive .r-viewport { top: calc(var(--sat) + var(--vpad, 40px)); bottom: calc(var(--sab) + var(--vpad, 40px)); }
+
+/* Hộp hỏi (Đồng ý/Huỷ) luôn nằm trên khung "Đang tải…" */
+.sheet-backdrop { z-index: 115; }
+.sheet { z-index: 116; }
+#toast { z-index: 130; }
+.tabs { display: flex; gap: 6px; background: var(--line); padding: 3px; border-radius: 11px; margin: 0 0 14px; }
+.tabs button { flex: 1; padding: 8px 4px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.tabs button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.note-text { white-space: pre-wrap; font-family: var(--serif); font-size: 16px; line-height: 1.5; }

@@ -46,10 +46,11 @@ export function toast(msg, ms = 2600) {
   toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
-export function busy(text) {
+export function busy(text, { onCancel } = {}) {
   const label = h('div', { class: 'small' }, text);
   const bar = h('i');
-  const el = h('div', { class: 'busy' }, h('div', {}, h('div', { class: 'spinner' }), label, h('div', { class: 'bar' }, bar)));
+  const cancel = onCancel ? h('button', { class: 'btn btn-plain', style: 'margin-top:12px;width:100%', onclick: () => onCancel() }, 'Huỷ') : null;
+  const el = h('div', { class: 'busy' }, h('div', {}, h('div', { class: 'spinner' }), label, h('div', { class: 'bar' }, bar), cancel));
   document.body.append(el);
   return {
     update(p, t) { if (p != null) bar.style.width = Math.round(p * 100) + '%'; if (t) label.textContent = t; },
@@ -98,6 +99,22 @@ export function promptBox(title, value = '', okLabel = 'Lưu') {
       h('button', { class: 'btn btn-primary', style: 'width:100%;margin-top:12px', onclick: () => { finish(input.value.trim()); s.close(); } }, okLabel),
     ), { onClose: () => finish(null) });
     setTimeout(() => input.focus(), 250);
+  });
+}
+
+export function textBox(title, value = '', okLabel = 'Lưu', hint = '') {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    const area = h('textarea', { rows: 6, maxlength: 5000, placeholder: 'Viết ghi chú…',
+      style: 'width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px;line-height:1.5;resize:vertical' });
+    area.value = value;
+    const s = sheet(title, h('div', {},
+      hint ? h('div', { class: 'muted small', style: 'margin:-6px 0 10px' }, hint) : null,
+      area,
+      h('button', { class: 'btn btn-primary', style: 'width:100%;margin-top:12px', onclick: () => { finish(area.value.trim()); s.close(); } }, okLabel),
+    ), { onClose: () => finish(null) });
+    setTimeout(() => area.focus(), 250);
   });
 }
 

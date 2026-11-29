@@ -253,11 +253,14 @@ const PROXIES = [
   (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
 ];
 
-async function tryFetch(url) {
+async function tryFetch(url, signal) {
+  if (signal?.aborted) return null;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 90000);
+  const stop = () => ctrl.abort();
+  signal?.addEventListener('abort', stop);
+  const timer = setTimeout(stop, 60000);
   try {
-    const r = await fetch(url, { signal: ctrl.signal, redirect: 'follow' });
+    const r = await fetch(url, { signal: ctrl.signal, redirect: 'follow', referrerPolicy: 'no-referrer' });
     if (!r.ok) return null;
     const buf = await r.arrayBuffer();
     return sniff(buf) && sniff(buf) !== 'html' ? buf : null;
@@ -265,14 +268,21 @@ async function tryFetch(url) {
     return null;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
   }
 }
 
-export async function downloadBook(raw) {
+const CANCELLED = 'Đã huỷ tải sách.';
+
+export async function downloadBook(raw, signal) {
   if (!/^https?:\/\//i.test(raw.trim())) throw new Error('Link phải bắt đầu bằng http:// hoặc https://');
+  if (/(drive|docs)\.google\.com/i.test(raw) && !/\/d\/[\w-]{10,}|[?&]id=[\w-]{10,}/.test(raw)) {
+    throw new Error('Đây là link một trang/thư mục của Google Drive (ví dụ “Được chia sẻ với tôi”), không phải link của file sách. Cách lấy đúng link: mở Google Drive → chạm vào file PDF → bấm ⋮ → Chia sẻ → Sao chép đường liên kết (link có dạng drive.google.com/file/d/…).');
+  }
   const url = normalizeLink(raw);
   const name = safeDecode(new URL(raw.trim()).pathname.split('/').pop() || '');
-  let buf = await tryFetch(url);
+  let buf = await tryFetch(url, signal);
+  if (signal?.aborted) throw new Error(CANCELLED);
   if (!buf) {
     let ok = prefs.get().proxyOK;
     if (!ok) {
@@ -282,7 +292,7 @@ export async function downloadBook(raw) {
       if (ok) prefs.set({ proxyOK: true });
     }
     if (ok) {
-      for (const p of PROXIES) { buf = await tryFetch(p(url)); if (buf) break; }
+      for (const p of PROXIES) { if (signal?.aborted) throw new Error(CANCELLED); buf = await tryFetch(p(url), signal); if (buf) break; }
     }
   }
   if (!buf) {

@@ -46,9 +46,10 @@ export async function renderLibrary(view, ctx) {
     const url = linkInput.value.trim();
     if (!url) { linkInput.focus(); return toast('Hãy dán link file PDF vào ô trước'); }
     linkInput.blur();
-    const b = busy('Đang tải sách về…');
+    const ctrl = new AbortController();
+    const b = busy('Đang tải sách về…', { onCancel: () => ctrl.abort() });
     try {
-      const { buf, name } = await downloadBook(url);
+      const { buf, name } = await downloadBook(url, ctrl.signal);
       b.update(0, 'Đang chuyển sang dạng dễ đọc…');
       const book = await importBuffer(buf, name, (p) => b.update(p), url);
       b.close();
@@ -120,9 +121,12 @@ export async function renderLibrary(view, ctx) {
 
 async function bookMenu(book, ctx) {
   const marks = await db.byIndex('bookmarks', 'bookId', book.id);
+  const notes = await db.byIndex('notes', 'bookId', book.id).catch(() => []);
   const save = async () => { await db.put('books', book); ctx.refresh(); };
   actionSheet(book.title, [
     { label: '📖  Đọc', onClick: () => ctx.openBook(book.id) },
+    { label: `🔖  Trang đã lưu${marks.length ? ` (${marks.length})` : ''}`, onClick: () => ctx.openBook(book.id, 'marks') },
+    { label: `📝  Ghi chú${notes.length ? ` (${notes.length})` : ''}`, onClick: () => ctx.openBook(book.id, 'notes') },
     { label: book.finishedAt ? '↩︎  Đánh dấu chưa đọc xong' : '✓  Đánh dấu đã đọc xong', onClick: () => { book.finishedAt = book.finishedAt ? null : Date.now(); save(); } },
     { label: '⏮  Đọc lại từ đầu', onClick: () => { book.pos = { s: 0, b: 0, page: 0 }; book.progress = 0; book.finishedAt = null; save(); } },
     ...(book.format !== 'txt' ? [{ label: '🔄  Chuyển đổi lại (sửa lỗi chữ, đoạn văn)', onClick: () => reprocess(book, ctx) }] : []),

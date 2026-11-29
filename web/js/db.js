@@ -1,6 +1,6 @@
 // Lưu trữ trên máy bằng IndexedDB
 const DB_NAME = 'docsach';
-const VERSION = 1;
+const VERSION = 2;
 let dbp;
 
 function open() {
@@ -9,11 +9,13 @@ function open() {
       const r = indexedDB.open(DB_NAME, VERSION);
       r.onupgradeneeded = () => {
         const d = r.result;
-        d.createObjectStore('books', { keyPath: 'id' });
-        d.createObjectStore('contents', { keyPath: 'id' });
-        d.createObjectStore('files', { keyPath: 'id' });
-        d.createObjectStore('bookmarks', { keyPath: 'id' }).createIndex('bookId', 'bookId');
-        d.createObjectStore('sessions', { keyPath: 'id', autoIncrement: true }).createIndex('date', 'date');
+        const has = (n) => d.objectStoreNames.contains(n);
+        if (!has('books')) d.createObjectStore('books', { keyPath: 'id' });
+        if (!has('contents')) d.createObjectStore('contents', { keyPath: 'id' });
+        if (!has('files')) d.createObjectStore('files', { keyPath: 'id' });
+        if (!has('bookmarks')) d.createObjectStore('bookmarks', { keyPath: 'id' }).createIndex('bookId', 'bookId');
+        if (!has('sessions')) d.createObjectStore('sessions', { keyPath: 'id', autoIncrement: true }).createIndex('date', 'date');
+        if (!has('notes')) d.createObjectStore('notes', { keyPath: 'id' }).createIndex('bookId', 'bookId'); // ghi chú (bản 2)
       };
       r.onsuccess = () => resolve(r.result);
       r.onerror = () => reject(r.error);
@@ -51,6 +53,7 @@ export async function deleteBook(id) {
   await db.del('contents', id);
   await db.del('files', id);
   await db.delWhere('bookmarks', 'bookId', id);
+  await db.delWhere('notes', 'bookId', id);
 }
 
 // Xin trình duyệt giữ dữ liệu lâu dài (không tự xoá khi máy đầy)

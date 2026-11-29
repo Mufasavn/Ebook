@@ -73,7 +73,7 @@ export async function renderSettings(view, ctx) {
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: exportBackup }, '⬇︎  Sao lưu dữ liệu ra file'),
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: () => importBackup(ctx) }, '⬆︎  Khôi phục từ file sao lưu')),
     h('p', { class: 'muted small', style: 'line-height:1.5' }, 'Sách và thống kê được lưu ngay trong iPhone, không gửi đi đâu. Nên sao lưu thỉnh thoảng (lưu vào iCloud Drive) để không mất dữ liệu nếu xoá app.'),
-    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản 1.3 (khoảng trống trên/dưới)'),
+    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản 1.4'),
   ].filter(Boolean));
 }
 
@@ -81,7 +81,7 @@ async function exportBackup() {
   const data = {
     app: 'docsach', version: 1, exportedAt: Date.now(), prefs: prefs.get(),
     books: await db.all('books'), contents: await db.all('contents'),
-    bookmarks: await db.all('bookmarks'), sessions: await db.all('sessions'),
+    bookmarks: await db.all('bookmarks'), notes: await db.all('notes'), sessions: await db.all('sessions'),
   };
   const name = `docsach-saoluu-${new Date().toISOString().slice(0, 10)}.json`;
   const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
@@ -137,6 +137,15 @@ function cleanMark(m) {
   else { out.s = Math.max(0, num(m.s) | 0); out.b = Math.max(0, num(m.b) | 0); }
   return out;
 }
+function cleanNote(n) {
+  if (!isObj(n) || typeof n.id !== 'string' || !ID.test(n.id) || typeof n.bookId !== 'string' || !ID.test(n.bookId)) return null;
+  const out = { id: n.id, bookId: n.bookId, text: str(n.text, 5000), label: str(n.label, 300), snippet: str(n.snippet, 300),
+    createdAt: num(n.createdAt, Date.now()), updatedAt: num(n.updatedAt, Date.now()) };
+  if (!out.text) return null;
+  if (typeof n.page === 'number') out.page = Math.max(0, n.page | 0);
+  else { out.s = Math.max(0, num(n.s) | 0); out.b = Math.max(0, num(n.b) | 0); }
+  return out;
+}
 function cleanSession(x) {
   if (!isObj(x)) return null;
   const date = numOrNull(x.date), seconds = numOrNull(x.seconds);
@@ -145,7 +154,7 @@ function cleanSession(x) {
   if (Number.isInteger(x.id) && x.id > 0) out.id = x.id;
   return out;
 }
-const CLEAN = { books: cleanBook, contents: cleanContent, bookmarks: cleanMark, sessions: cleanSession };
+const CLEAN = { books: cleanBook, contents: cleanContent, bookmarks: cleanMark, notes: cleanNote, sessions: cleanSession };
 
 function importBackup(ctx) {
   const input = h('input', { type: 'file', accept: '.json,application/json' });

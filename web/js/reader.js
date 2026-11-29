@@ -2,7 +2,7 @@
 import { db } from './db.js';
 import { openPdf, renderPageToCanvas, needsVietFix, fixViet } from './pdfreflow.js';
 import { addSession, todaySeconds } from './stats.js';
-import { $, h, toast, sheet, confirmBox, prefs, currentTheme, themeDots, switchEl, stepper, FONTS, THEMES, uid } from './util.js';
+import { $, h, toast, sheet, confirmBox, textBox, prefs, currentTheme, themeDots, switchEl, stepper, FONTS, THEMES, uid } from './util.js';
 
 const ICON = {
   menu: '<svg viewBox="0 0 24 24"><path d="M3 5.5h18v2.2H3zM3 10.9h18v2.2H3zM3 16.3h18v2.2H3z"/></svg>',
@@ -14,7 +14,7 @@ const ICON = {
 
 let active = null; // phiên đọc đang mở
 
-export async function openReader(bookId, onClose) {
+export async function openReader(bookId, onClose, openTab) {
   if (active) await active.close();
   const book = await db.get('books', bookId);
   if (!book) return toast('Không tìm thấy sách');
@@ -35,6 +35,7 @@ export async function openReader(bookId, onClose) {
     book, sections: content?.sections || [], sIdx: book.pos?.s || 0, page: 0, count: 1, step: 0,
     colOf: [], blockStart: [], secStart: [], total: 1, pdf: null, canvases: new Map(),
     marks: await db.byIndex('bookmarks', 'bookId', bookId),
+    notes: await db.byIndex('notes', 'bookId', bookId).catch(() => []),
   };
   // Vị trí ký tự để tính % đã đọc
   let acc = 0;
@@ -343,51 +344,43 @@ export async function openReader(bookId, onClose) {
     activity();
   }
 
-  function showMarks() {
-    const list = h('div', { class: 'list' });
-    const draw = () => {
-      list.textContent = '';
-      const items = [...S.marks].sort((a, b) => (a.s ?? 0) - (b.s ?? 0) || (a.b ?? a.page ?? 0) - (b.b ?? b.page ?? 0));
-      if (!items.length) {
-        list.append(h('div', { class: 'row muted' }, 'Chưa có trang nào được lưu. Bấm biểu tượng 🔖 ở dưới để lưu trang đang đọc.'));
-        clearAll.hidden = true;
-        return;
-      }
-      clearAll.hidden = false;
-      for (const m of items) {
-        list.append(h('div', { class: 'row' },
-          h('button', { class: 'grow', style: 'text-align:left', onclick: () => { s.close(); jumpTo(m); } },
-            h('div', { class: 't' }, m.label),
-            m.snippet ? h('div', { class: 's', style: 'font-family:var(--serif);font-size:14px' }, m.snippet + '…') : null,
-            h('div', { class: 's' }, new Date(m.createdAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }))),
-          h('button', { class: 'btn-danger', style: 'font-size:22px;padding:6px 4px 6px 12px', 'aria-label': 'Xoá', onclick: async () => {
-            await db.del('bookmarks', m.id);
-            S.marks = S.marks.filter((x) => x.id !== m.id);
-            draw(); onMoved();
-          } }, '✕')));
-      }
-    };
-    const clearAll = h('button', { class: 'btn btn-danger', style: 'width:100%;margin-top:12px', onclick: async () => {
-      if (!(await confirmBox('Xoá tất cả trang đã lưu?', `Xoá ${S.marks.length} trang đã lưu của “${book.title}”.`, 'Xoá tất cả', true))) return;
-      for (const m of S.marks) await db.del('bookmarks', m.id);
-      S.marks = [];
-      draw(); onMoved();
-    } }, 'Xoá tất cả trang đã lưu');
-    const s = sheet('Trang đã lưu', h('div', {}, list, clearAll));
-    draw();
+  // ===== Bảng: Mục lục | Trang đã lưu | Ghi chú =====
+  const fmtDate = (t) => new Date(t).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+  const byPos = (a, b) => (a.s ?? 0) - (b.s ?? 0) || (a.b ?? a.page ?? 0) - (b.b ?? b.page ?? 0) || a.createdAt - b.createdAt;
+
+  function hereLocation() {
+    const pct = Math.round(progressNow() * 100);
+    if (book.mode === 'text') {
+      const b = currentBlock();
+      const sec = S.sections[S.sIdx];
+      return { s: S.sIdx, b, label: `${sec.title} · ${pct}%`, snippet: sec.blocks[b].x.slice(0, 140) };
+    }
+    return { page: S.page, label: `Trang ${S.page + 1}`, snippet: '' };
   }
 
-  // ===== Mục lục =====
-  function showToc() {
+  function showPanel(tab = 'toc') {
+    const tabs = [['toc', 'Mục lục'], ['marks', 'Trang đã lưu'], ['notes', 'Ghi chú']];
+    const bar = h('div', { class: 'tabs' });
+    const body = h('div');
+    const s = sheet(book.title, h('div', {}, bar, body));
+    const go = (t) => {
+      tab = t;
+      bar.replaceChildren(...tabs.map(([id, name]) => h('button', { class: id === tab ? 'on' : '', onclick: () => go(id) },
+        name + (id === 'marks' && S.marks.length ? ` (${S.marks.length})` : '') + (id === 'notes' && S.notes.length ? ` (${S.notes.length})` : ''))));
+      body.replaceChildren(tab === 'toc' ? tocView(s) : tab === 'marks' ? marksView(s, go) : notesView(s, go));
+    };
+    go(tab);
+  }
+
+  function tocView(s) {
     if (book.mode !== 'text') {
       const input = h('input', { type: 'number', min: 1, max: S.count, placeholder: `1 – ${S.count}`, inputmode: 'numeric' });
-      const s = sheet('Đi tới trang', h('div', {},
+      return h('div', {},
         h('div', { class: 'field' }, input, h('button', { class: 'btn btn-primary', onclick: () => {
           const n = parseInt(input.value, 10);
           if (n >= 1 && n <= S.count) { s.close(); setPage(n - 1, false); }
         } }, 'Đi')),
-        h('p', { class: 'muted small' }, 'Sách này là bản scan (ảnh) nên hiển thị nguyên trang.')));
-      return;
+        h('p', { class: 'muted small' }, 'Sách này là bản scan (ảnh) nên hiển thị nguyên trang.'));
     }
     const list = h('div', { class: 'list' });
     S.sections.forEach((sec, i) => {
@@ -397,8 +390,80 @@ export async function openReader(bookId, onClose) {
         h('div', { class: 'grow', style: 'font-family:var(--serif);font-size:17px' }, sec.title),
         h('span', { class: 'muted small' }, Math.round((S.secStart[i] / S.total) * 100) + '%')));
     });
-    const s = sheet('Mục lục', list);
     setTimeout(() => list.querySelector('[style*="accent"]')?.scrollIntoView({ block: 'center' }), 50);
+    return list;
+  }
+
+  function marksView(s, go) {
+    const wrap = h('div');
+    const items = [...S.marks].sort(byPos);
+    wrap.append(h('button', { class: 'btn btn-ghost', style: 'width:100%;margin-bottom:12px', onclick: async () => { await toggleMark(); go('marks'); } },
+      findMark() ? '🔖 Bỏ lưu trang đang đọc' : '🔖 Lưu trang đang đọc'));
+    if (!items.length) {
+      wrap.append(h('p', { class: 'muted' }, 'Chưa có trang nào được lưu. Khi đọc, bấm biểu tượng 🔖 ở thanh dưới để lưu trang.'));
+      return wrap;
+    }
+    const list = h('div', { class: 'list' });
+    for (const m of items) {
+      list.append(h('div', { class: 'row' },
+        h('button', { class: 'grow', style: 'text-align:left', onclick: () => { s.close(); jumpTo(m); } },
+          h('div', { class: 't' }, m.label),
+          m.snippet ? h('div', { class: 's', style: 'font-family:var(--serif);font-size:14px' }, m.snippet + '…') : null,
+          h('div', { class: 's' }, fmtDate(m.createdAt))),
+        h('button', { class: 'btn-danger', style: 'font-size:22px;padding:6px 4px 6px 12px', 'aria-label': 'Xoá', onclick: async () => {
+          await db.del('bookmarks', m.id);
+          S.marks = S.marks.filter((x) => x.id !== m.id);
+          onMoved(); go('marks');
+        } }, '✕')));
+    }
+    wrap.append(list, h('button', { class: 'btn btn-danger', style: 'width:100%;margin-top:12px', onclick: async () => {
+      if (!(await confirmBox('Xoá tất cả trang đã lưu?', `Xoá ${S.marks.length} trang đã lưu của “${book.title}”.`, 'Xoá tất cả', true))) return;
+      for (const m of S.marks) await db.del('bookmarks', m.id);
+      S.marks = [];
+      onMoved(); go('marks');
+    } }, 'Xoá tất cả trang đã lưu'));
+    return wrap;
+  }
+
+  function notesView(s, go) {
+    const wrap = h('div');
+    wrap.append(h('button', { class: 'btn btn-primary', style: 'width:100%;margin-bottom:12px', onclick: async () => {
+      const loc = hereLocation();
+      const text = await textBox('Ghi chú mới', '', 'Lưu ghi chú', `Gắn với: ${loc.label}`);
+      if (text) {
+        const n = { id: uid(), bookId: book.id, text: text.slice(0, 5000), createdAt: Date.now(), updatedAt: Date.now(), ...loc };
+        await db.put('notes', n);
+        S.notes.push(n);
+        toast('Đã lưu ghi chú 📝');
+      }
+      go('notes');
+    } }, '📝 Thêm ghi chú tại trang này'));
+    const items = [...S.notes].sort(byPos);
+    if (!items.length) {
+      wrap.append(h('p', { class: 'muted' }, 'Chưa có ghi chú nào. Ghi lại cảm nghĩ, câu hay, ý chính… cho cuốn sách này.'));
+      return wrap;
+    }
+    const list = h('div', { class: 'list' });
+    for (const n of items) {
+      list.append(h('div', { class: 'row', style: 'display:block' },
+        h('div', { class: 'note-text' }, n.text),
+        h('div', { style: 'display:flex;align-items:center;gap:10px;margin-top:8px' },
+          h('button', { class: 'grow small', style: 'text-align:left;color:var(--accent)', onclick: () => { s.close(); jumpTo(n); } }, '↪ ' + n.label),
+          h('button', { class: 'small', style: 'color:var(--muted);padding:4px 6px', onclick: async () => {
+            const text = await textBox('Sửa ghi chú', n.text, 'Lưu', `Gắn với: ${n.label}`);
+            if (text) { n.text = text.slice(0, 5000); n.updatedAt = Date.now(); await db.put('notes', n); }
+            go('notes');
+          } }, 'Sửa'),
+          h('button', { class: 'small btn-danger', style: 'padding:4px 6px', onclick: async () => {
+            if (!(await confirmBox('Xoá ghi chú này?', n.text.slice(0, 120), 'Xoá', true))) return go('notes');
+            await db.del('notes', n.id);
+            S.notes = S.notes.filter((x) => x.id !== n.id);
+            go('notes');
+          } }, 'Xoá')),
+        h('div', { class: 's', style: 'margin-top:2px' }, fmtDate(n.updatedAt || n.createdAt))));
+    }
+    wrap.append(list);
+    return wrap;
   }
 
   // ===== Cài đặt khi đọc =====
@@ -525,7 +590,7 @@ export async function openReader(bookId, onClose) {
   }
 
   back.onclick = close;
-  btnToc.onclick = showToc;
+  btnToc.onclick = () => showPanel('toc');
   btnMark.onclick = toggleMark;
   btnSet.onclick = showSettings;
   btnFull.onclick = () => prefs.set({ immersive: !prefs.get().immersive });
@@ -552,6 +617,7 @@ export async function openReader(bookId, onClose) {
     }
   }
   S.ready = true;
+  if (openTab) setTimeout(() => showPanel(openTab), 200);
   saveBook();
   active = { close };
   return active;

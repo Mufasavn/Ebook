@@ -11,7 +11,7 @@ let tab = 'library';
 
 const ctx = {
   refresh: () => show(tab, true),
-  openBook: (id) => openReader(id, () => { if (tab === 'library' || tab === 'habit') show(tab, true); }),
+  openBook: (id, panel) => openReader(id, () => { if (tab === 'library' || tab === 'habit') show(tab, true); }, panel),
 };
 
 async function show(name, keepScroll = false) {
