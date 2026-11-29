@@ -123,19 +123,32 @@ function looksGarbled(text) {
 // Một số PDF tiếng Việt gắn sai mã chữ: à á â ã bị nhận thành { | } ~
 const VIET_FIX = { '{': 'à', '|': 'á', '}': 'â', '~': 'ã' };
 const VIET_CHARS = /[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/gu;
-const BRACKET_IN_WORD = /(?<=\p{L})[{|}~]|[{|}~](?=\p{L})/gu;
+// Âm tiết tiếng Việt hợp lệ: (phụ âm đầu)(vần)(phụ âm cuối)
+const VI_VOWELS = 'aàáảãạăằắẳẵặâầấẩẫậeèéẻẽẹêềếểễệiìíỉĩịoòóỏõọôồốổỗộơờớởỡợuùúủũụưừứửữựyỳýỷỹ';
+const VI_SYLLABLE = new RegExp(`^(ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdđghklmnpqrstvx])?[${VI_VOWELS}]{1,3}(ch|ng|nh|[cmnpt])?$`, 'iu');
+const TOKEN_WITH_BRACKET = /[\p{L}{|}~]*[{|}~][\p{L}{|}~]*/gu;
+const fixToken = (t) => t.replace(/[{|}~]/g, (c) => VIET_FIX[c]);
+const isVietSyllable = (t) => VI_SYLLABLE.test(t);
+
+// Sách tiếng Việt có chữ bị gắn sai mã? (có thể chỉ một phần chữ bị lỗi)
 export function needsVietFix(text) {
-  const hits = (text.match(BRACKET_IN_WORD) || []).length;
   const letters = (text.match(LETTERS) || []).length || 1;
-  if (hits < 5 || hits / letters < 0.0015) return false;
-  // Phải đúng là tiếng Việt (có nhiều chữ ơ ư đ ạ ế…), và chữ à á â ã thật thì gần như không có
-  // (nếu có nhiều thì { } chỉ là ký tự bình thường, vd. công thức, mã lệnh)
-  const lower = text.toLowerCase();
-  const viet = (lower.match(VIET_CHARS) || []).length;
-  const genuine = (lower.match(/[àáâã]/g) || []).length;
-  return viet / letters > 0.02 && genuine < hits * 0.3;
+  const viet = (text.toLowerCase().match(VIET_CHARS) || []).length;
+  if (viet / letters < 0.02) return false; // không phải tiếng Việt
+  let ok = 0, bad = 0;
+  for (const t of text.match(TOKEN_WITH_BRACKET) || []) {
+    if (!/\p{L}/u.test(t)) continue;
+    if (isVietSyllable(fixToken(t))) ok++; else bad++;
+  }
+  return ok >= 8 && ok > bad * 3;
 }
-export function fixViet(text) { return text.replace(BRACKET_IN_WORD, (c) => VIET_FIX[c]); }
+// Chỉ sửa những từ mà sau khi sửa trở thành âm tiết tiếng Việt hợp lệ
+export function fixViet(text) {
+  return text.replace(TOKEN_WITH_BRACKET, (t) => {
+    const f = fixToken(t);
+    return isVietSyllable(f) ? f : t;
+  });
+}
 
 export async function pdfToBook(pdf, onProgress = () => {}) {
   const pages = [];
@@ -240,6 +253,7 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
         else if (indent > body * 0.9 && indent < width * 0.5) startNew = true;
         else if (prevShort && (SENT_END.test(prev.text) || DIALOG_START.test(line.text))) startNew = true;
         else if (prev.right - prev.xEnd > width * 0.25) startNew = true;
+        else if (/https?:\/\/|www\./i.test(prev.text) || /https?:\/\/|www\./i.test(line.text)) startNew = true; // dòng có link (quảng cáo, nguồn) đứng riêng
         else if (SENT_END.test(prev.text) && DIALOG_START.test(line.text)) startNew = true;
       }
       if (line.capX != null) hang = { x: line.capX, n: 3 };
