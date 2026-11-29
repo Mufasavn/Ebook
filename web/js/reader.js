@@ -299,6 +299,10 @@ export async function openReader(bookId, onClose, openTab) {
   viewport.addEventListener('touchcancel', onEnd);
   viewport.addEventListener('click', (e) => { if (!('ontouchstart' in window)) tap(e.clientX); });
   const onKey = (e) => {
+    // Đang gõ chữ (ghi chú, số trang…) hoặc đang mở bảng → không lật trang
+    const t = e.target;
+    if (t && (t.closest?.('input, textarea, select, [contenteditable]') || t.isContentEditable)) return;
+    if (document.querySelector('#sheets .sheet')) return;
     if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); next(); }
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prev(); }
     if (e.key === 'Escape') close();
