@@ -70,7 +70,7 @@ export async function renderHabit(view, ctx) {
   for (const s of inYear) byBook.set(s.title, (byBook.get(s.title) || 0) + s.seconds);
   const top = [...byBook.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
 
-  view.replaceChildren(
+  view.replaceChildren(...[
     h('h1', { class: 'page-title' }, 'Thói quen đọc'),
     today, streak, week,
     h('div', { style: 'display:flex;justify-content:space-between;align-items:center' }, h('div', { class: 'section-title' }, 'Thống kê năm'), yearSel),
@@ -92,5 +92,5 @@ export async function renderHabit(view, ctx) {
       top.map(([t, s]) => h('div', { style: 'display:flex;justify-content:space-between;gap:10px;padding:6px 0' },
         h('span', { style: 'font-family:var(--serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, t),
         h('span', { class: 'muted small', style: 'white-space:nowrap' }, fmtDuration(s))))) : null,
-  );
+  ].filter(Boolean));
 }

@@ -22,7 +22,7 @@ export async function renderSettings(view, ctx) {
     h('p', { style: `margin:0 0 ${p.paraSpace}em` }, '“Cái gì vậy… em muốn nói cái gì? Anh nghĩ em vừa nói là không có gì nguy hiểm cơ mà?”'),
     h('p', { style: 'margin:0' }, 'Chú bắt đầu khóc thút thít vì sợ hãi.'));
 
-  view.replaceChildren(
+  view.replaceChildren(...[
     h('h1', { class: 'page-title' }, 'Cài đặt'),
 
     !standalone ? h('div', { class: 'card', style: 'border-color:var(--accent);margin-bottom:14px' },
@@ -73,8 +73,8 @@ export async function renderSettings(view, ctx) {
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: exportBackup }, '⬇︎  Sao lưu dữ liệu ra file'),
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: () => importBackup(ctx) }, '⬆︎  Khôi phục từ file sao lưu')),
     h('p', { class: 'muted small', style: 'line-height:1.5' }, 'Sách và thống kê được lưu ngay trong iPhone, không gửi đi đâu. Nên sao lưu thỉnh thoảng (lưu vào iCloud Drive) để không mất dữ liệu nếu xoá app.'),
-    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản web 1.0'),
-  );
+    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản 1.3 (khoảng trống trên/dưới)'),
+  ].filter(Boolean));
 }
 
 async function exportBackup() {

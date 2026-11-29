@@ -1,7 +1,7 @@
 // Service worker: app chạy được khi không có mạng.
 // - Thư viện (vendor/) và icon: lấy từ bộ nhớ đệm trước (ít khi đổi).
 // - Mã nguồn app: lấy bản mới trên mạng trước, mất mạng thì dùng bản đã lưu → app tự cập nhật.
-const CACHE = 'docsach-v2';
+const CACHE = 'docsach-v3';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/util.js', 'js/importer.js', 'js/pdfreflow.js',
@@ -44,7 +44,7 @@ self.addEventListener('fetch', (e) => {
   }
 
   e.respondWith(
-    fetch(req).then(store).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => {
+    fetch(req, { cache: 'no-cache' }).then(store).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => {
       if (hit) return hit;
       // Chỉ trả trang chính cho yêu cầu mở trang, không đưa HTML thay cho file JS/CSS
       if (req.mode === 'navigate') return caches.match('index.html');
