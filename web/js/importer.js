@@ -253,14 +253,14 @@ const PROXIES = [
   (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
 ];
 
-async function tryFetch(url, signal) {
+async function tryFetch(url, signal, referrerPolicy = 'no-referrer') {
   if (signal?.aborted) return null;
   const ctrl = new AbortController();
   const stop = () => ctrl.abort();
   signal?.addEventListener('abort', stop);
   const timer = setTimeout(stop, 60000);
   try {
-    const r = await fetch(url, { signal: ctrl.signal, redirect: 'follow', referrerPolicy: 'no-referrer' });
+    const r = await fetch(url, { signal: ctrl.signal, redirect: 'follow', referrerPolicy });
     if (!r.ok) return null;
     const buf = await r.arrayBuffer();
     return sniff(buf) && sniff(buf) !== 'html' ? buf : null;
@@ -274,10 +274,54 @@ async function tryFetch(url, signal) {
 
 const CANCELLED = 'Đã huỷ tải sách.';
 
+const DRIVE_HELP = 'Google Drive không cho trang web tải file trực tiếp. Cách 1: vào Cài đặt → “Tải sách từ Google Drive” để thêm khoá API (làm 1 lần, miễn phí). Cách 2: trong app Google Drive, bấm ⋮ trên file → Mở bằng → Lưu vào Tệp, rồi vào đây bấm “Tải file lên”.';
+
+export function driveFileId(raw) {
+  const m = raw.match(/(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:.*&)?id=|.*\/d\/)([\w-]{10,})/) ||
+            raw.match(/drive\.usercontent\.google\.com\/.*[?&]id=([\w-]{10,})/);
+  return m ? m[1] : null;
+}
+
+// Tải file Google Drive qua Drive API chính thức (cần khoá API, có hỗ trợ CORS)
+async function fetchDrive(id, key, signal) {
+  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(key)}`;
+  const ctrl = new AbortController();
+  const stop = () => ctrl.abort();
+  signal?.addEventListener('abort', stop);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal, referrerPolicy: 'strict-origin-when-cross-origin' });
+    if (!r.ok) {
+      let msg = '';
+      try { msg = (await r.json())?.error?.message || ''; } catch {}
+      if (/API key not valid|API_KEY_INVALID/i.test(msg)) throw new Error('Khoá API Google Drive không đúng. Kiểm tra lại trong Cài đặt.');
+      if (/referer|referrer|blocked/i.test(msg)) throw new Error('Khoá API đang chặn app này. Trong Google Cloud, phần giới hạn trang web hãy thêm: https://mufasavn.github.io/*');
+      if (/has not been used|disabled/i.test(msg)) throw new Error('Chưa bật “Google Drive API” cho khoá này. Vào Google Cloud → APIs & Services → bật Google Drive API.');
+      if (r.status === 404 || /not found/i.test(msg)) throw new Error('Không thấy file. Hãy đặt quyền chia sẻ file là “Bất kỳ ai có đường liên kết”.');
+      if (r.status === 403) throw new Error('Google Drive từ chối tải file này (file chưa chia sẻ công khai hoặc bị giới hạn tải). Hãy đặt quyền “Bất kỳ ai có đường liên kết”.');
+      throw new Error(`Google Drive báo lỗi ${r.status}. ${msg}`.trim());
+    }
+    const buf = await r.arrayBuffer();
+    if (!sniff(buf) || sniff(buf) === 'html') throw new Error('File trên Google Drive không phải PDF, EPUB hoặc TXT.');
+    return buf;
+  } catch (e) {
+    if (signal?.aborted) throw new Error(CANCELLED);
+    if (e instanceof TypeError) throw new Error('Không kết nối được Google Drive. Kiểm tra mạng rồi thử lại.');
+    throw e;
+  } finally {
+    signal?.removeEventListener('abort', stop);
+  }
+}
+
 export async function downloadBook(raw, signal) {
   if (!/^https?:\/\//i.test(raw.trim())) throw new Error('Link phải bắt đầu bằng http:// hoặc https://');
   if (/(drive|docs)\.google\.com/i.test(raw) && !/\/d\/[\w-]{10,}|[?&]id=[\w-]{10,}/.test(raw)) {
     throw new Error('Đây là link một trang/thư mục của Google Drive (ví dụ “Được chia sẻ với tôi”), không phải link của file sách. Cách lấy đúng link: mở Google Drive → chạm vào file PDF → bấm ⋮ → Chia sẻ → Sao chép đường liên kết (link có dạng drive.google.com/file/d/…).');
+  }
+  const driveId = driveFileId(raw);
+  if (driveId) {
+    const key = prefs.get().driveKey;
+    if (!key) throw new Error(DRIVE_HELP);
+    return { buf: await fetchDrive(driveId, key, signal), name: '' };
   }
   const url = normalizeLink(raw);
   const name = safeDecode(new URL(raw.trim()).pathname.split('/').pop() || '');

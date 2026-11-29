@@ -66,6 +66,8 @@ export async function renderSettings(view, ctx) {
         }
       } }, 'Khôi phục kiểu chữ mặc định')),
 
+    h('div', { class: 'section-title' }, 'Tải sách từ Google Drive'),
+    driveKeyCard(),
     h('div', { class: 'section-title' }, 'Dữ liệu'),
     h('div', { class: 'list' },
       row('Sách trong máy', h('span', { class: 'muted' }, `${books.length} cuốn${usage ? ' · ' + usage : ''}`)),
@@ -73,7 +75,7 @@ export async function renderSettings(view, ctx) {
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: exportBackup }, '⬇︎  Sao lưu dữ liệu ra file'),
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: () => importBackup(ctx) }, '⬆︎  Khôi phục từ file sao lưu')),
     h('p', { class: 'muted small', style: 'line-height:1.5' }, 'Sách và thống kê được lưu ngay trong iPhone, không gửi đi đâu. Nên sao lưu thỉnh thoảng (lưu vào iCloud Drive) để không mất dữ liệu nếu xoá app.'),
-    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản 1.4'),
+    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản 1.5'),
   ].filter(Boolean));
 }
 
@@ -185,4 +187,39 @@ function importBackup(ctx) {
     }
   };
   input.click();
+}
+
+// Khoá API Google Drive: Drive chặn trang web tải file trực tiếp, chỉ cho phép qua Drive API có khoá
+function driveKeyCard() {
+  const cur = prefs.get().driveKey;
+  const input = h('input', { type: 'text', placeholder: 'Dán khoá API (AIza…)', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', value: cur });
+  const status = h('div', { class: 'small', style: `margin-top:8px;color:${cur ? 'var(--good)' : 'var(--muted)'}` },
+    cur ? '✓ Đã có khoá – dán link Google Drive vào Thư viện là tải được.' : 'Chưa có khoá – link Google Drive sẽ chưa tải được.');
+  const save = () => {
+    const v = input.value.trim();
+    if (v && !/^[A-Za-z0-9_-]{20,80}$/.test(v)) return toast('Khoá không hợp lệ. Khoá thường bắt đầu bằng “AIza…”');
+    prefs.set({ driveKey: v });
+    status.style.color = v ? 'var(--good)' : 'var(--muted)';
+    status.textContent = v ? '✓ Đã lưu khoá – dán link Google Drive vào Thư viện là tải được.' : 'Đã xoá khoá.';
+    toast(v ? 'Đã lưu khoá API' : 'Đã xoá khoá API');
+  };
+  const step = (n, ...t) => h('li', { style: 'margin-bottom:8px' }, ...t);
+  return h('div', { class: 'card' },
+    h('div', { class: 'small muted', style: 'line-height:1.5;margin-bottom:10px' },
+      'Google Drive không cho trang web tải file trực tiếp. Thêm một “khoá API” miễn phí (làm 1 lần, khoảng 5 phút) để app tải được link Drive.'),
+    h('div', { class: 'field' }, input, h('button', { class: 'btn btn-primary', onclick: save }, 'Lưu')),
+    status,
+    h('details', { style: 'margin-top:12px' },
+      h('summary', { style: 'color:var(--accent);font-weight:600' }, 'Hướng dẫn tạo khoá API (miễn phí)'),
+      h('ol', { class: 'small', style: 'line-height:1.55;padding-left:20px;margin:10px 0 0' },
+        step(1, 'Mở ', h('b', {}, 'console.cloud.google.com'), ' bằng Safari, đăng nhập tài khoản Google, đồng ý điều khoản.'),
+        step(2, 'Bấm ', h('b', {}, 'Select a project → New Project'), ', đặt tên “DocSach” → ', h('b', {}, 'Create'), '.'),
+        step(3, 'Ô tìm kiếm phía trên: gõ ', h('b', {}, 'Google Drive API'), ' → chọn → bấm ', h('b', {}, 'Enable'), '.'),
+        step(4, 'Vào ', h('b', {}, 'APIs & Services → Credentials → + Create credentials → API key'), '. Sao chép khoá (bắt đầu bằng AIza…).'),
+        step(5, 'Nên làm để an toàn: bấm vào khoá vừa tạo → ', h('b', {}, 'Application restrictions: Websites'), ' → thêm ', h('b', {}, 'https://mufasavn.github.io/*'),
+          '; mục ', h('b', {}, 'API restrictions: Restrict key → Google Drive API'), ' → ', h('b', {}, 'Save'), '.'),
+        step(6, 'Quay lại đây, dán khoá vào ô trên → ', h('b', {}, 'Lưu'), '.')),
+      h('div', { class: 'small muted', style: 'line-height:1.5;margin-top:6px' },
+        'Không cần thẻ thanh toán. Khoá chỉ lưu trong iPhone của bạn. File trên Drive cần chia sẻ “Bất kỳ ai có đường liên kết”.')),
+  );
 }
