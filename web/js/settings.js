@@ -11,6 +11,11 @@ export async function renderSettings(view, ctx) {
   const hours = (from, to) => Array.from({ length: to - from }, (_, i) => [from + i, String(from + i).padStart(2, '0') + ':00']);
 
   const books = await db.all('books');
+  let bookBytes = 0;
+  try {
+    for (const f of await db.all('files')) bookBytes += f.blob?.size || 0;
+    for (const c of await db.all('contents')) bookBytes += JSON.stringify(c).length;
+  } catch {}
   const standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 
   // Xem trước kiểu chữ
@@ -66,10 +71,11 @@ export async function renderSettings(view, ctx) {
 
     h('div', { class: 'section-title' }, 'Dữ liệu'),
     h('div', { class: 'list' },
+      row('Sách trong máy', h('span', { class: 'muted' }, `${books.length} cuốn · ${fmtMB(bookBytes)}`)),
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: exportBackup }, '⬇︎  Sao lưu dữ liệu ra file'),
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: () => importBackup(ctx) }, '⬆︎  Khôi phục từ file sao lưu')),
     h('p', { class: 'muted small', style: 'line-height:1.5' }, 'Sách và thống kê được lưu ngay trong iPhone, không gửi đi đâu. Nên sao lưu thỉnh thoảng (lưu vào iCloud Drive) để không mất dữ liệu nếu xoá app.'),
-    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản 1.8'),
+    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản 1.9'),
   ].filter(Boolean));
 }
 
@@ -182,3 +188,5 @@ function importBackup(ctx) {
   };
   input.click();
 }
+
+function fmtMB(bytes) { return bytes < 1048576 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1048576).toFixed(1)} MB`; }
