@@ -124,8 +124,11 @@ export async function openReader(bookId, onClose) {
       const r = el.getClientRects()[0];
       S.colOf.push(r ? Math.floor((r.left - base + 2) / S.step) : 0);
     });
-    const end = contentEl.querySelector('.end').getBoundingClientRect();
-    S.count = Math.max(1, Math.floor((end.left - base + 2) / S.step) + 1);
+    // Đếm trang theo phần tử chữ cuối cùng (tránh trang trắng ở cuối)
+    const last = contentEl.querySelector('.chap-end') || els[els.length - 1];
+    const rects = last ? last.getClientRects() : [];
+    const lastLeft = rects.length ? rects[rects.length - 1].left : base;
+    S.count = Math.max(1, Math.floor((lastLeft - base + 2) / S.step) + 1);
   }
 
   function pageOfBlock(b) {

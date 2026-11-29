@@ -21,7 +21,7 @@ const median = (arr) => {
 
 function cleanText(s) {
   return s.normalize('NFC')
-    .replace(/­/g, '')
+    .replace(/\u00AD(?!\s*$)/g, '') // gạch nối mềm: chỉ giữ ở cuối dòng để biết mà ghép chữ
     .replace(/[ﬀ-ﬆ]/g, (c) => ({ 'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl', 'ﬅ': 'st', 'ﬆ': 'st' }[c]))
     .replace(/[\u0000-\u0008\u000B-\u001F]/g, '')
     .replace(/\s+/g, ' ')
@@ -56,19 +56,42 @@ function buildLines(items, pageHeight) {
     g.items.sort((a, b) => a.x - b.x);
     let text = '';
     let end = null;
+    let lastGap = 0;
+    let capX = null; // vị trí chữ ngay sau drop cap (các dòng sau thụt vào đúng chỗ này)
+    let inkEnd = null; // mép phải của mảnh chữ (không tính khoảng trắng) gần nhất
     const sizes = [];
     for (const f of g.items) {
       if (end != null) {
         const gap = f.x - end;
-        if (gap > f.size * 0.18 && !/\s$/.test(text) && !/^\s/.test(f.s)) text += ' ';
+        // chữ cái đầu chương phóng to (drop cap): "C" + "húng" → "Chúng"
+        const dropCap = /^\p{Lu}$/u.test(text) && f.size < g.items[0].size * 0.6;
+        if (dropCap) capX = f.x;
+        if (gap > f.size * 0.18 && !dropCap && !/\s$/.test(text) && !/^\s/.test(f.s)) text += ' ';
+        if (f.s.trim() && inkEnd != null) lastGap = f.x - inkEnd;
       }
+      if (f.s.trim()) inkEnd = f.x + f.w;
       text += f.s;
       end = Math.max(end ?? -Infinity, f.x + f.w);
-      if (f.s.trim()) sizes.push(f.size);
+      for (let k = Math.min(f.s.trim().length, 40); k > 0; k--) sizes.push(f.size); // cỡ chữ tính theo số ký tự
     }
     text = cleanText(text);
     if (!text) continue;
-    lines.push({ text, x: g.items[0].x, xEnd: end, y: g.y, size: median(sizes) || g.size });
+    // Dòng mục lục: "Tên chương ....... 12" hoặc số trang đứng cách xa ở cuối dòng
+    let toc = false;
+    const leader = text.match(/^(.*?\S)\s*(?:[.…·_]\s?){4,}\s*([\dIVXLCivxlc]{1,5})$/);
+    if (leader) { text = leader[1] + ' … ' + leader[2]; toc = true; }
+    else if (/\S\s+[\dIVXLCivxlc]{1,5}$/.test(text) && lastGap > g.size * 2) toc = true;
+    lines.push({ text, x: g.items[0].x, xEnd: end, y: g.y, size: median(sizes) || g.size, toc, capX });
+  }
+  // Drop cap nằm riêng một dòng: ghép vào dòng chữ thường ngay sau nó
+  for (let i = lines.length - 2; i >= 0; i--) {
+    const a = lines[i], b = lines[i + 1];
+    if (/^\p{Lu}$/u.test(a.text) && a.size > b.size * 1.8 && /^\p{Ll}/u.test(b.text) && b.y - a.y < a.size * 1.5) {
+      b.text = a.text + b.text;
+      b.capX = b.x;
+      b.x = Math.min(a.x, b.x);
+      lines.splice(i, 1);
+    }
   }
   return lines;
 }
@@ -82,8 +105,10 @@ const isAllCaps = (s) => {
   return letters.length >= 3 && s === s.toUpperCase() && s !== s.toLowerCase();
 };
 
-function joinText(a, b) {
-  if (/\p{L}-$/u.test(a) && /^\p{Ll}/u.test(b)) return a.slice(0, -1) + b;
+// keepHyphen: tiếng Việt không ngắt âm tiết, gạch nối cuối dòng là của tên phiên âm (Ma-rốc) → giữ lại
+function joinText(a, b, keepHyphen = false) {
+  if (/\u00AD$/.test(a)) return a.slice(0, -1) + b;
+  if (/\p{L}[-\u2010]$/u.test(a) && /^\p{Ll}/u.test(b)) return keepHyphen ? a.slice(0, -1) + '-' + b : a.slice(0, -1) + b;
   return a + ' ' + b;
 }
 
@@ -97,12 +122,20 @@ function looksGarbled(text) {
 
 // Một số PDF tiếng Việt gắn sai mã chữ: à á â ã bị nhận thành { | } ~
 const VIET_FIX = { '{': 'à', '|': 'á', '}': 'â', '~': 'ã' };
+const VIET_CHARS = /[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/gu;
+const BRACKET_IN_WORD = /(?<=\p{L})[{|}~]|[{|}~](?=\p{L})/gu;
 export function needsVietFix(text) {
-  const hits = (text.match(/\p{L}[{|}~]|[{|}~]\p{L}/gu) || []).length;
+  const hits = (text.match(BRACKET_IN_WORD) || []).length;
   const letters = (text.match(LETTERS) || []).length || 1;
-  return hits >= 5 && hits / letters > 0.0015;
+  if (hits < 5 || hits / letters < 0.0015) return false;
+  // Phải đúng là tiếng Việt (có nhiều chữ ơ ư đ ạ ế…), và chữ à á â ã thật thì gần như không có
+  // (nếu có nhiều thì { } chỉ là ký tự bình thường, vd. công thức, mã lệnh)
+  const lower = text.toLowerCase();
+  const viet = (lower.match(VIET_CHARS) || []).length;
+  const genuine = (lower.match(/[àáâã]/g) || []).length;
+  return viet / letters > 0.02 && genuine < hits * 0.3;
 }
-export function fixViet(text) { return text.replace(/[{|}~]/g, (c) => VIET_FIX[c]); }
+export function fixViet(text) { return text.replace(BRACKET_IN_WORD, (c) => VIET_FIX[c]); }
 
 export async function pdfToBook(pdf, onProgress = () => {}) {
   const pages = [];
@@ -120,6 +153,7 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
 
   const allText = pages.flatMap((p) => p.lines.map((l) => l.text)).join(' ');
   if (needsVietFix(allText)) for (const p of pages) for (const l of p.lines) l.text = fixViet(l.text);
+  const isViet = (allText.toLowerCase().match(VIET_CHARS) || []).length > (allText.match(LETTERS) || []).length * 0.02;
   const sample = pages.slice(0, 30).flatMap((p) => p.lines.map((l) => l.text)).join(' ');
   if (totalChars < pdf.numPages * 40) return { mode: 'image', reason: 'scan' };
   if (looksGarbled(sample)) return { mode: 'image', reason: 'font' };
@@ -149,7 +183,11 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
     const left = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
     const ends = bodyLines.map((l) => l.xEnd).sort((a, b) => a - b);
     const right = ends[Math.floor(ends.length * 0.9)];
-    return { left, right };
+    // Trang thơ: hầu hết các dòng bắt đầu bằng chữ hoa và ít dòng chạm lề phải → mỗi dòng một đoạn
+    const upper = bodyLines.filter((l) => /^[\p{Lu}\d“"«‘(–—-]/u.test(l.text)).length;
+    const full = bodyLines.filter((l) => l.xEnd > right - body * 0.5).length;
+    const verse = bodyLines.length >= 6 && upper >= bodyLines.length * 0.8 && full < bodyLines.length * 0.5;
+    return { left, right, verse };
   });
   const fallback = (parity) => {
     const g = geoms.filter((x, i) => x && i % 2 === parity);
@@ -161,6 +199,7 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
   let cur = null;
   let prev = null;
   let prevWasHeading = false;
+  let hang = null; // các dòng bị drop cap đẩy sang phải: không phải thụt đầu dòng
   const flush = () => { if (cur) { blocks.push(cur); cur = null; } };
 
   pages.forEach((p, pi) => {
@@ -176,7 +215,7 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
       let heading = false;
       if (short && big && /\p{L}/u.test(line.text)) heading = true;
       else if (short && isolated && HEAD_RE.test(line.text)) heading = true;
-      else if (line.text.length <= 60 && isolated && isAllCaps(line.text)) heading = true;
+      else if (line.text.length <= 60 && isolated && isAllCaps(line.text) && !DIALOG_START.test(line.text)) heading = true; // câu thoại hét to không phải tiêu đề
 
       if (heading) {
         const last = blocks[blocks.length - 1];
@@ -193,25 +232,29 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
 
       let startNew = !cur;
       if (cur && prev) {
-        const indent = line.x - g.left;
+        let indent = line.x - g.left;
+        if (hang && hang.n-- > 0 && Math.abs(line.x - hang.x) < body * 0.5) indent = 0;
         const prevShort = prev.right - prev.xEnd > body * 2.5;
-        if (i > 0 && before > lineGap * 1.45) startNew = true;
+        if (g.verse || line.toc || prev.toc) startNew = true;
+        else if (i > 0 && before > lineGap * 1.45) startNew = true;
         else if (indent > body * 0.9 && indent < width * 0.5) startNew = true;
         else if (prevShort && (SENT_END.test(prev.text) || DIALOG_START.test(line.text))) startNew = true;
         else if (prev.right - prev.xEnd > width * 0.25) startNew = true;
         else if (SENT_END.test(prev.text) && DIALOG_START.test(line.text)) startNew = true;
       }
+      if (line.capX != null) hang = { x: line.capX, n: 3 };
       if (startNew) {
         flush();
         cur = { t: 'p', x: line.text };
       } else {
-        cur.x = joinText(cur.x, line.text);
+        cur.x = joinText(cur.x, line.text, isViet);
       }
       prevWasHeading = false;
       prev = { ...line, right: g.right };
     });
   });
   flush();
+  for (const b of blocks) b.x = b.x.replace(/\u00AD/g, '');
 
   return { mode: 'text', blocks };
 }

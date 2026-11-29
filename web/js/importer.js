@@ -18,6 +18,8 @@ function loadJSZip() {
   return jszipPromise;
 }
 
+function safeDecode(s) { try { return decodeURIComponent(s); } catch { return s; } }
+
 export function sniff(buf, name = '') {
   const b = new Uint8Array(buf.slice(0, 1024));
   const head = String.fromCharCode(...b.slice(0, 1024));
@@ -31,7 +33,7 @@ export function sniff(buf, name = '') {
 }
 
 function titleFromName(name) {
-  return decodeURIComponent(name || 'Sách mới')
+  return safeDecode(name || 'Sách mới')
     .replace(/\.[a-z0-9]{2,5}$/i, '')
     .replace(/[_+]+/g, ' ')
     .replace(/\s*-\s*/g, ' - ')
@@ -69,7 +71,7 @@ async function epubToBook(buf) {
   const opf = parse(await zip.file(opfPath).async('string'), 'application/xml');
   const base = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
   const resolve = (href) => {
-    const parts = (base + decodeURIComponent(href.split('#')[0])).split('/');
+    const parts = (base + safeDecode(href.split('#')[0])).split('/');
     const out = [];
     for (const p of parts) { if (p === '..') out.pop(); else if (p && p !== '.') out.push(p); }
     return out.join('/');
@@ -145,10 +147,28 @@ async function epubToBook(buf) {
 }
 
 // ===== TXT =====
+function decodeText(buf) {
+  const b = new Uint8Array(buf.slice(0, 4));
+  // File “Unicode” của Notepad (UTF-16, có BOM)
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf);
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(buf);
+  const text = new TextDecoder('utf-8').decode(buf);
+  // Không phải UTF-8 (nhiều ký tự lỗi �) → thử bảng mã Windows tiếng Việt
+  const bad = (text.match(/\uFFFD/g) || []).length;
+  if (bad > 3 && bad > text.length * 0.001) {
+    try { return new TextDecoder('windows-1258').decode(buf); } catch {}
+  }
+  return text;
+}
+
 function txtToBook(buf) {
-  let text = new TextDecoder('utf-8').decode(buf);
+  let text = decodeText(buf);
   text = text.replace(/\r\n?/g, '\n').normalize('NFC');
-  const paras = /\n\s*\n/.test(text) ? text.split(/\n\s*\n+/) : text.split('\n');
+  // Chỉ ghép dòng theo dòng trống khi file bị ngắt dòng cứng (dòng ngắn đều nhau, kiểu Gutenberg);
+  // còn nếu mỗi dòng đã là một đoạn dài thì giữ mỗi dòng một đoạn, kể cả khi có vài dòng trống
+  const lens = text.split('\n').map((l) => l.trim().length).filter(Boolean).sort((a, b) => a - b);
+  const hardWrapped = lens.length > 0 && lens[Math.floor(lens.length * 0.9)] <= 100;
+  const paras = hardWrapped && /\n\s*\n/.test(text) ? text.split(/\n\s*\n+/) : text.split('\n');
   const HEAD = /^(chương|phần|hồi|quyển|chapter|part)\b.{0,60}$/i;
   const blocks = paras.map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean)
     .map((x) => ({ t: HEAD.test(x) ? 'h' : 'p', x }));
@@ -251,7 +271,7 @@ async function tryFetch(url) {
 export async function downloadBook(raw) {
   if (!/^https?:\/\//i.test(raw.trim())) throw new Error('Link phải bắt đầu bằng http:// hoặc https://');
   const url = normalizeLink(raw);
-  const name = decodeURIComponent(new URL(raw.trim()).pathname.split('/').pop() || '');
+  const name = safeDecode(new URL(raw.trim()).pathname.split('/').pop() || '');
   let buf = await tryFetch(url);
   if (!buf) {
     let ok = prefs.get().proxyOK;
