@@ -21,6 +21,7 @@ const median = (arr) => {
 
 function cleanText(s) {
   return s.normalize('NFC')
+    .replace(/\u01A3/g, 'ư').replace(/\u01A2/g, 'Ư') // ƣ Ƣ (chữ "oi" hiếm) hay bị dùng nhầm thay cho ư Ư
     .replace(/\u00AD(?!\s*$)/g, '') // gạch nối mềm: chỉ giữ ở cuối dòng để biết mà ghép chữ
     .replace(/[ﬀ-ﬆ]/g, (c) => ({ 'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl', 'ﬅ': 'st', 'ﬆ': 'st' }[c]))
     .replace(/[\u0000-\u0008\u000B-\u001F]/g, '')
@@ -106,6 +107,15 @@ const isAllCaps = (s) => {
 };
 
 // keepHyphen: tiếng Việt không ngắt âm tiết, gạch nối cuối dòng là của tên phiên âm (Ma-rốc) → giữ lại
+// Chữ đầu dòng sau có vừa chỗ trống cuối dòng trước không? Nếu vừa mà vẫn xuống dòng → hết đoạn
+// (dùng được cho cả sách căn trái, lề phải lởm chởm)
+function firstWordFits(prev, line) {
+  const len = Math.max(prev.text.length, 1);
+  const charW = (prev.xEnd - prev.x) / len;
+  const word = line.text.split(' ')[0] || '';
+  return (word.length + 1) * charW < (prev.right - prev.xEnd) * 0.95;
+}
+
 function joinText(a, b, keepHyphen = false) {
   if (/\u00AD$/.test(a)) return a.slice(0, -1) + b;
   if (/\p{L}[-\u2010]$/u.test(a) && /^\p{Ll}/u.test(b)) return keepHyphen ? a.slice(0, -1) + '-' + b : a.slice(0, -1) + b;
@@ -213,7 +223,9 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
   let prev = null;
   let prevWasHeading = false;
   let hang = null; // các dòng bị drop cap đẩy sang phải: không phải thụt đầu dòng
-  const flush = () => { if (cur) { blocks.push(cur); cur = null; } };
+  // "trọng1[1]" → "trọng[1]": số chú thích nhỏ bị lặp trước [1]
+  const tidy = (x) => x.replace(/(\d{1,3}) ?\[\1\]/g, '[$1]');
+  const flush = () => { if (cur) { cur.x = tidy(cur.x); blocks.push(cur); cur = null; } };
 
   pages.forEach((p, pi) => {
     const g = geoms[pi] || fb[pi % 2];
@@ -226,7 +238,9 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
       const big = line.size > body * 1.18;
 
       let heading = false;
-      if (short && big && /\p{L}/u.test(line.text)) heading = true;
+      const notTitle = /[:,;]$/.test(line.text) && !isAllCaps(line.text);
+      if (notTitle) heading = false;
+      else if (short && big && /\p{L}/u.test(line.text)) heading = true;
       else if (short && isolated && HEAD_RE.test(line.text)) heading = true;
       else if (line.text.length <= 60 && isolated && isAllCaps(line.text) && !DIALOG_START.test(line.text)) heading = true; // câu thoại hét to không phải tiêu đề
 
@@ -248,11 +262,12 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
         let indent = line.x - g.left;
         if (hang && hang.n-- > 0 && Math.abs(line.x - hang.x) < body * 0.5) indent = 0;
         const prevShort = prev.right - prev.xEnd > body * 2.5;
-        if (g.verse || line.toc || prev.toc) startNew = true;
+        const prevFull = prev.right - prev.xEnd < body * 1.5; // dòng trước chạy kín lề phải → đoạn còn tiếp
+        if ((g.verse && (!prevFull || /^[\p{Lu}“"«–-]/u.test(line.text))) || line.toc || prev.toc) startNew = true;
         else if (i > 0 && before > lineGap * 1.45) startNew = true;
         else if (indent > body * 0.9 && indent < width * 0.5) startNew = true;
         else if (prevShort && (SENT_END.test(prev.text) || DIALOG_START.test(line.text))) startNew = true;
-        else if (prev.right - prev.xEnd > width * 0.25) startNew = true;
+        else if (prev.right - prev.xEnd > width * 0.25 && firstWordFits(prev, line)) startNew = true;
         else if (/https?:\/\/|www\./i.test(prev.text) || /https?:\/\/|www\./i.test(line.text)) startNew = true; // dòng có link (quảng cáo, nguồn) đứng riêng
         else if (SENT_END.test(prev.text) && DIALOG_START.test(line.text)) startNew = true;
       }

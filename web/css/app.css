@@ -243,3 +243,13 @@ input, select { font: inherit; color: inherit; }
 .tile b { font-size: 34px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.15; margin-top: 6px; }
 .tile .ic { font-size: 20px; }
 .ring .c b { font-size: 36px; font-weight: 700; line-height: 1; }
+
+/* Phủ kín màn hình (sửa dải hở ở dưới trên iOS 26) */
+html, body { min-height: var(--app-h, 100%); }
+#app, #reader { top: 0; bottom: auto; height: var(--app-h, 100%); }
+
+/* Thanh công cụ khi đọc: sát mép trên/dưới, chữ cân giữa */
+.r-top { height: 46px; }
+.r-bottom { height: calc(46px + var(--sab)); padding-bottom: max(calc(var(--sab) - 10px), 0px); }
+.r-viewport { top: calc(var(--sat) + 52px); bottom: calc(50px + var(--sab)); }
+#reader.immersive .r-viewport { top: calc(var(--sat) + 26px); bottom: calc(18px + var(--sab)); }

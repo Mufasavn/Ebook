@@ -68,6 +68,7 @@ export async function openReader(bookId, onClose) {
     const p = prefs.get();
     const t = currentTheme(p);
     root.dataset.rt = t.id;
+    document.body.style.background = t.bg; // phần nền ngoài (nếu có) cùng màu trang sách
     if (t.dark) root.dataset.dark = ''; else delete root.dataset.dark;
     const font = FONTS.find((f) => f.id === p.font) || FONTS[0];
     const st = root.style;
@@ -514,6 +515,7 @@ export async function openReader(bookId, onClose) {
     book.lastOpenedAt = book.lastOpenedAt || Date.now();
     await saveBook();
     if (S.pdf) S.pdf.destroy();
+    document.body.style.background = '';
     root.hidden = true;
     root.textContent = '';
     active = null;
