@@ -49,12 +49,14 @@ export async function renderLibrary(view, ctx) {
     fileInput,
   );
 
-  view.replaceChildren(h('h1', { class: 'page-title' }, 'Thư viện'), importCard);
-
   if (!books.length) {
-    view.append(h('div', { class: 'empty' }, h('div', { class: 'big' }, '📚'), h('p', {}, 'Thư viện còn trống. Bấm “Tải file lên” để bắt đầu.')));
+    // Thư viện trống: đặt mục Thêm sách ở chính giữa màn hình
+    view.replaceChildren(h('h1', { class: 'page-title' }, 'Thư viện'),
+      h('div', { class: 'lib-empty' }, importCard,
+        h('div', { class: 'empty' }, h('div', { class: 'big' }, '📚'), h('p', {}, 'Thư viện còn trống. Bấm “Tải file lên” để bắt đầu.'))));
     return;
   }
+  view.replaceChildren(h('h1', { class: 'page-title' }, 'Thư viện'), importCard);
 
   // ----- Đang đọc -----
   const reading = books.find((b) => b.lastOpenedAt && !b.finishedAt);

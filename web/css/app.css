@@ -266,3 +266,12 @@ html, body { min-height: var(--app-h, 100%); }
 .tabs button { flex: 1; padding: 8px 4px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .tabs button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .note-text { white-space: pre-wrap; font-family: var(--serif); font-size: 16px; line-height: 1.5; }
+
+/* Vòng chọn màu nền: chừa chỗ để viền hồng không bị cắt */
+.theme-dots { padding: 8px 8px 10px; margin: 0 -8px; gap: 14px; }
+.theme-dot.sel i { outline: none; box-shadow: 0 0 0 3px var(--accent); }
+
+/* Mục "Thêm sách" canh giữa */
+.import-card { text-align: center; }
+.import-card .upload-btn { max-width: 420px; margin: 0 auto; display: flex; }
+.lib-empty { min-height: calc(var(--app-h, 100vh) - var(--sat) - 160px); display: flex; flex-direction: column; justify-content: center; }
