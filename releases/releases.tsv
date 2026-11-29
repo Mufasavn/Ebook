@@ -9,4 +9,5 @@ v1.5	9e22326	web	pre	Đọc Sách 1.5 – Google Drive API (cất riêng)	Bản 
 v1.6	b2b3282	web	normal	Đọc Sách 1.6 – Chỉ tải file lên	- Phát triển từ 1.4, bỏ tải sách bằng link\n- Thư viện chỉ còn nút “Tải file lên”
 v1.7	0025884	web	normal	Đọc Sách 1.7	- Canh giữa mục Thêm sách\n- Sửa vòng chọn màu nền bị cắt góc
 v1.8	434ae07	web	normal	Đọc Sách 1.8	- Bỏ khung hướng dẫn ở Tìm sách
-v1.9	110b31a	web	latest	Đọc Sách 1.9	- “Sách trong máy” chỉ tính dung lượng sách (không tính phần mềm app)
+v1.9	110b31a	web	normal	Đọc Sách 1.9	- “Sách trong máy” chỉ tính dung lượng sách (không tính phần mềm app)
+v2.0	3d18a94	web	latest	Đọc Sách 2.0 – Rà soát toàn app	- Gõ phím cách trong ô ghi chú không còn làm lật trang\n- “Chuyển đổi lại” giữ trang đã lưu, ghi chú và chỗ đang đọc\n- Bấm 2 lần nhanh không mở trùng sách, không lưu trùng\n- Đổi cỡ chữ, xoay máy giữ đúng trang; chạm ra ngoài khi gõ không mất chữ\n- Tên dài không tràn khung; file rỗng/hỏng báo lỗi rõ ràng
