@@ -57,6 +57,7 @@ export function renderSearch(view, ctx) {
     input.blur();
     results.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'spinner' }), 'Đang tìm…'));
     const [ws, gb] = await Promise.all([searchWikisource(q).catch(() => []), searchGutenberg(q).catch(() => [])]);
+    if (lastQuery !== q) return; // đã tìm từ khác trong lúc chờ → bỏ kết quả cũ
     lastResults = { q, ws, gb };
     draw();
   };
@@ -87,7 +88,7 @@ export function renderSearch(view, ctx) {
     if (!ws.length && !gb.length) parts.push(h('p', { class: 'muted' }, 'Không thấy trong các kho sách miễn phí. Hãy thử tìm trên Google ở trên.'));
     results.replaceChildren(...parts);
   };
-  input.onkeydown = (e) => { if (e.key === 'Enter') run(input.value); };
+  input.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) run(input.value); };
   view.replaceChildren(
     h('h1', { class: 'page-title' }, 'Tìm sách'),
     h('div', { class: 'field' }, input, h('button', { class: 'btn btn-primary', onclick: () => run(input.value) }, 'Tìm')),

@@ -14,12 +14,18 @@ const ctx = {
   openBook: (id, panel) => openReader(id, () => { if (tab === 'library' || tab === 'habit') show(tab, true); }, panel),
 };
 
+let seq = 0;
 async function show(name, keepScroll = false) {
   tab = name;
+  const my = ++seq;
   const view = $('#view');
-  const y = keepScroll ? view.scrollTop : 0;
   document.querySelectorAll('#tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
-  try { await VIEWS[name](view, ctx); } catch (e) { console.error(e); view.textContent = 'Có lỗi: ' + e.message; }
+  // Vẽ vào khung tạm rồi mới hiện: bấm nhanh sang tab khác thì trang cũ (tải chậm) không đè lên trang mới
+  const box = document.createElement('div');
+  try { await VIEWS[name](box, ctx); } catch (e) { console.error(e); box.textContent = 'Có lỗi: ' + e.message; }
+  if (my !== seq) return;
+  const y = keepScroll ? view.scrollTop : 0;
+  view.replaceChildren(...box.childNodes);
   view.scrollTop = y;
 }
 

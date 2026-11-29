@@ -118,7 +118,7 @@ function cleanBook(b) {
     format: ['pdf', 'epub', 'txt'].includes(b.format) ? b.format : 'txt',
     mode: b.mode === 'image' ? 'image' : 'text', reason: str(b.reason, 500), cover,
     addedAt: num(b.addedAt, Date.now()), lastOpenedAt: numOrNull(b.lastOpenedAt),
-    pos: { s: Math.max(0, num(pos.s) | 0), b: Math.max(0, num(pos.b) | 0), page: Math.max(0, num(pos.page) | 0) },
+    pos: { s: Math.max(0, num(pos.s) | 0), b: Math.max(0, num(pos.b) | 0), o: Math.max(0, num(pos.o) | 0), page: Math.max(0, num(pos.page) | 0) },
     progress: Math.min(1, Math.max(0, num(b.progress))), totalChars: Math.max(0, num(b.totalChars)),
     pageCount: Math.max(0, num(b.pageCount) | 0), readSeconds: Math.max(0, num(b.readSeconds)),
     finishedAt: numOrNull(b.finishedAt), warned: !!b.warned, source: safeUrl(b.source, { allowHttp: true, allowDataImage: false }) || '',
@@ -136,7 +136,7 @@ function cleanMark(m) {
   if (!isObj(m) || typeof m.id !== 'string' || !ID.test(m.id) || typeof m.bookId !== 'string' || !ID.test(m.bookId)) return null;
   const out = { id: m.id, bookId: m.bookId, label: str(m.label, 300), snippet: str(m.snippet, 300), createdAt: num(m.createdAt, Date.now()) };
   if (typeof m.page === 'number') out.page = Math.max(0, m.page | 0);
-  else { out.s = Math.max(0, num(m.s) | 0); out.b = Math.max(0, num(m.b) | 0); }
+  else { out.s = Math.max(0, num(m.s) | 0); out.b = Math.max(0, num(m.b) | 0); out.o = Math.max(0, num(m.o) | 0); }
   return out;
 }
 function cleanNote(n) {
@@ -145,7 +145,7 @@ function cleanNote(n) {
     createdAt: num(n.createdAt, Date.now()), updatedAt: num(n.updatedAt, Date.now()) };
   if (!out.text) return null;
   if (typeof n.page === 'number') out.page = Math.max(0, n.page | 0);
-  else { out.s = Math.max(0, num(n.s) | 0); out.b = Math.max(0, num(n.b) | 0); }
+  else { out.s = Math.max(0, num(n.s) | 0); out.b = Math.max(0, num(n.b) | 0); out.o = Math.max(0, num(n.o) | 0); }
   return out;
 }
 function cleanSession(x) {

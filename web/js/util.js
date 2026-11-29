@@ -58,13 +58,15 @@ export function busy(text, { onCancel } = {}) {
   };
 }
 
-export function sheet(title, body, { onClose } = {}) {
+export function sheet(title, body, { onClose, onBackdrop } = {}) {
   const root = $('#sheets');
   const back = h('div', { class: 'sheet-backdrop' });
   const closeBtn = h('button', { class: 'btn-plain', style: 'font-size:16px;font-family:var(--sans);font-weight:600' }, 'Đóng');
   const el = h('div', { class: 'sheet' }, h('div', { class: 'grab' }), h('h3', {}, h('span', {}, title), closeBtn), body);
   const close = () => { back.remove(); el.remove(); onClose && onClose(); };
-  back.onclick = close;
+  let downFocus = null; // ô đang gõ lúc bắt đầu chạm (trước khi trình duyệt bỏ focus)
+  back.onpointerdown = () => { downFocus = document.activeElement; };
+  back.onclick = () => { if (!(onBackdrop && onBackdrop(downFocus))) close(); };
   closeBtn.onclick = close;
   root.append(back, el);
   return { close, el };
@@ -89,15 +91,25 @@ export function confirmBox(title, message, okLabel = 'Đồng ý', danger = fals
   });
 }
 
+// Chạm ra ngoài khi bàn phím đang mở (iPhone) chỉ để ẩn bàn phím → không đóng hộp, không mất chữ đang gõ
+function keepTyping(field, focused) {
+  if (focused !== field && document.activeElement !== field) return false;
+  field.blur();
+  return true;
+}
+
 export function promptBox(title, value = '', okLabel = 'Lưu') {
   return new Promise((resolve) => {
     let done = false;
     const finish = (v) => { if (!done) { done = true; resolve(v); } };
-    const input = h('input', { value, style: 'width:100%' });
+    const input = h('input', { value, style: 'width:100%', enterkeyhint: 'done' });
+    const ok = () => { finish(input.value.trim()); s.close(); };
+    // Phím Enter / "Xong" trên bàn phím cũng lưu
+    input.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ok(); } };
     const s = sheet(title, h('div', {},
       h('div', { class: 'field' }, input),
-      h('button', { class: 'btn btn-primary', style: 'width:100%;margin-top:12px', onclick: () => { finish(input.value.trim()); s.close(); } }, okLabel),
-    ), { onClose: () => finish(null) });
+      h('button', { class: 'btn btn-primary', style: 'width:100%;margin-top:12px', onclick: ok }, okLabel),
+    ), { onClose: () => finish(null), onBackdrop: (f) => keepTyping(input, f) });
     setTimeout(() => input.focus(), 250);
   });
 }
@@ -113,7 +125,7 @@ export function textBox(title, value = '', okLabel = 'Lưu', hint = '') {
       hint ? h('div', { class: 'muted small', style: 'margin:-6px 0 10px' }, hint) : null,
       area,
       h('button', { class: 'btn btn-primary', style: 'width:100%;margin-top:12px', onclick: () => { finish(area.value.trim()); s.close(); } }, okLabel),
-    ), { onClose: () => finish(null) });
+    ), { onClose: () => finish(null), onBackdrop: (f) => keepTyping(area, f) });
     setTimeout(() => area.focus(), 250);
   });
 }

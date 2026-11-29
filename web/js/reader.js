@@ -13,12 +13,19 @@ const ICON = {
 };
 
 let active = null; // phiên đọc đang mở
+let opening = null; // đang mở sách (chặn bấm 2 lần liên tiếp → 2 trình đọc chồng nhau)
 
-export async function openReader(bookId, onClose, openTab) {
+export function openReader(bookId, onClose, openTab) {
+  if (!opening) opening = doOpen(bookId, onClose, openTab).finally(() => { opening = null; });
+  return opening;
+}
+
+async function doOpen(bookId, onClose, openTab) {
   if (active) await active.close();
   const book = await db.get('books', bookId);
   if (!book) return toast('Không tìm thấy sách');
   const content = book.mode === 'text' ? await db.get('contents', bookId) : null;
+  if (book.mode === 'text' && !content?.sections?.length) return toast('Không tìm thấy nội dung sách');
   if (content && book.format === 'pdf') {
     // Sửa lỗi chữ cho sách đã nhập bằng bản cũ
     const all = content.sections.map((s) => s.blocks.map((b) => b.x).join(' ')).join(' ');
@@ -28,12 +35,13 @@ export async function openReader(bookId, onClose, openTab) {
     }
   }
   const root = $('#reader');
+  let closed = false;
   root.textContent = '';
   root.hidden = false;
 
   const S = {
     book, sections: content?.sections || [], sIdx: book.pos?.s || 0, page: 0, count: 1, step: 0,
-    colOf: [], blockStart: [], secStart: [], total: 1, pdf: null, canvases: new Map(),
+    colOf: [], endCol: [], blockStart: [], secStart: [], total: 1, pdf: null, canvases: new Map(),
     marks: await db.byIndex('bookmarks', 'bookId', bookId),
     notes: await db.byIndex('notes', 'bookId', bookId).catch(() => []),
   };
@@ -122,10 +130,12 @@ export async function openReader(bookId, onClose, openTab) {
     S.step = vw;
     const base = contentEl.getBoundingClientRect().left;
     const els = contentEl.querySelectorAll('[data-b]');
-    S.colOf = [];
+    S.colOf = []; S.endCol = []; // trang bắt đầu / kết thúc của từng đoạn
     els.forEach((el) => {
-      const r = el.getClientRects()[0];
+      const rs = el.getClientRects();
+      const r = rs[0], z = rs[rs.length - 1];
       S.colOf.push(r ? Math.floor((r.left - base + 2) / S.step) : 0);
+      S.endCol.push(z ? Math.floor((z.left - base + 2) / S.step) : 0);
     });
     // Đếm trang theo phần tử chữ cuối cùng (tránh trang trắng ở cuối)
     const last = contentEl.querySelector('.chap-end') || els[els.length - 1];
@@ -134,25 +144,40 @@ export async function openReader(bookId, onClose, openTab) {
     S.count = Math.max(1, Math.floor((lastLeft - base + 2) / S.step) + 1);
   }
 
-  function pageOfBlock(b) {
-    return Math.min(S.colOf[b] ?? 0, S.count - 1);
+  // Trang của đoạn b; o = số trang tính từ đầu đoạn (đoạn dài kéo qua nhiều trang)
+  function pageOfBlock(b, o = 0) {
+    const start = Math.min(S.colOf[b] ?? 0, S.count - 1);
+    if (!o) return start;
+    return Math.min(start + o, S.endCol[b] ?? S.count - 1, S.count - 1);
+  }
+  // Vị trí trang hiện tại theo đoạn: { b, o } — giữ đúng trang khi mở lại / đổi cỡ chữ
+  function here() {
+    const b = currentBlock();
+    return { b, o: book.mode === 'text' ? Math.max(0, S.page - pageOfBlock(b)) : 0 };
+  }
+  // Chia lại trang (đổi cỡ chữ, xoay máy, ẩn/hiện thanh công cụ) mà không lật trang:
+  // giữ nguyên mốc của trang người dùng đang đọc → xoay đi xoay lại không bị trôi dần
+  let pin = null;
+  function relayoutKeep() {
+    pin = pin || here();
+    layout();
+    setPage(pageOfBlock(pin.b, pin.o), false);
   }
 
+  // Đoạn đầu tiên còn hiện trên trang pg (kể cả đoạn dài từ trang trước tràn sang)
+  // → đổi cỡ chữ, xoay máy, mở lại sách vẫn giữ đúng chỗ đang đọc
   function blockOfPage(pg) {
-    let found = 0;
-    for (let i = 0; i < S.colOf.length; i++) {
-      if (S.colOf[i] <= pg) found = i; else break;
-    }
-    return found;
+    for (let i = 0; i < S.endCol.length; i++) if (S.endCol[i] >= pg) return i;
+    return Math.max(0, S.endCol.length - 1);
   }
 
-  function loadSection(idx, where, animate) {
+  function loadSection(idx, where, animate, o = 0) {
     S.sIdx = idx;
     renderSection();
     layout();
     let pg = 0;
     if (where === 'end') pg = S.count - 1;
-    else if (typeof where === 'number') pg = pageOfBlock(where);
+    else if (typeof where === 'number') pg = pageOfBlock(where, o);
     if (animate) {
       contentEl.style.opacity = '0';
       requestAnimationFrame(() => { contentEl.style.transition = 'opacity .25s'; contentEl.style.opacity = '1'; });
@@ -228,7 +253,8 @@ export async function openReader(bookId, onClose, openTab) {
     if (book.mode !== 'text') return S.count > 1 ? S.page / (S.count - 1) : 1;
     const sec = S.sections[S.sIdx];
     const secLen = sec.blocks.reduce((a, b) => a + b.x.length, 0);
-    const within = S.count > 1 ? (S.page / (S.count - 1)) * secLen : secLen;
+    // Trang đầu chương tính là đầu chương (kể cả chương chỉ có 1 trang)
+    const within = S.count > 1 ? (S.page / (S.count - 1)) * secLen : 0;
     const isLast = S.sIdx === S.sections.length - 1 && S.page === S.count - 1;
     return isLast ? 1 : Math.min(1, (S.secStart[S.sIdx] + within) / S.total);
   }
@@ -237,7 +263,8 @@ export async function openReader(bookId, onClose, openTab) {
   function onMoved() {
     const pct = Math.round(progressNow() * 100);
     posEl.textContent = book.mode === 'text' ? `${S.page + 1}/${S.count} · ${pct}%` : `Trang ${S.page + 1}/${S.count}`;
-    book.pos = { s: S.sIdx, b: currentBlock(), page: S.page };
+    const { b, o } = here();
+    book.pos = { s: S.sIdx, b, o, page: S.page };
     book.progress = progressNow();
     if (book.progress >= 1 && !book.finishedAt) book.finishedAt = Date.now();
     btnMark.innerHTML = findMark() ? ICON.markOn : ICON.mark;
@@ -251,7 +278,7 @@ export async function openReader(bookId, onClose, openTab) {
   // ===== Vuốt & chạm =====
   let sx = 0, sy = 0, t0 = 0, dx = 0, decided = false, horiz = false, touching = false;
   const onStart = (e) => {
-    if (e.touches.length > 1) return;
+    if (!S.ready || e.touches.length > 1) return; // trang ảnh chưa tải xong → chưa cho lật
     touching = true;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; t0 = Date.now();
     dx = 0; decided = false; horiz = false;
@@ -297,12 +324,12 @@ export async function openReader(bookId, onClose, openTab) {
   viewport.addEventListener('touchmove', onMove, { passive: false });
   viewport.addEventListener('touchend', onEnd);
   viewport.addEventListener('touchcancel', onEnd);
-  viewport.addEventListener('click', (e) => { if (!('ontouchstart' in window)) tap(e.clientX); });
+  viewport.addEventListener('click', (e) => { if (S.ready && !('ontouchstart' in window)) tap(e.clientX); });
   const onKey = (e) => {
     // Đang gõ chữ (ghi chú, số trang…) hoặc đang mở bảng → không lật trang
     const t = e.target;
     if (t && (t.closest?.('input, textarea, select, [contenteditable]') || t.isContentEditable)) return;
-    if (document.querySelector('#sheets .sheet')) return;
+    if (!S.ready || document.querySelector('#sheets .sheet')) return; // chưa mở xong sách hoặc đang mở bảng
     if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); next(); }
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prev(); }
     if (e.key === 'Escape') close();
@@ -312,12 +339,18 @@ export async function openReader(bookId, onClose, openTab) {
   // ===== Trang đã lưu =====
   function findMark() {
     if (book.mode === 'text') {
-      return S.marks.find((m) => m.s === S.sIdx && pageOfBlock(m.b) === S.page);
+      return S.marks.find((m) => m.s === S.sIdx && pageOfBlock(m.b, m.o) === S.page);
     }
     return S.marks.find((m) => m.page === S.page);
   }
 
+  let marking = false; // bấm 🔖 hai lần thật nhanh → không lưu trùng 2 lần
   async function toggleMark() {
+    if (marking) return;
+    marking = true;
+    try { await doToggleMark(); } finally { marking = false; }
+  }
+  async function doToggleMark() {
     const existing = findMark();
     if (existing) {
       await db.del('bookmarks', existing.id);
@@ -327,9 +360,9 @@ export async function openReader(bookId, onClose, openTab) {
       const pct = Math.round(progressNow() * 100);
       let m;
       if (book.mode === 'text') {
-        const b = currentBlock();
+        const { b, o } = here();
         const sec = S.sections[S.sIdx];
-        m = { id: uid(), bookId: book.id, s: S.sIdx, b, label: `${sec.title} · ${pct}%`, snippet: sec.blocks[b].x.slice(0, 140), createdAt: Date.now() };
+        m = { id: uid(), bookId: book.id, s: S.sIdx, b, o, label: `${sec.title} · ${pct}%`, snippet: sec.blocks[b].x.slice(0, 140), createdAt: Date.now() };
       } else {
         m = { id: uid(), bookId: book.id, page: S.page, label: `Trang ${S.page + 1}`, snippet: '', createdAt: Date.now() };
       }
@@ -342,22 +375,24 @@ export async function openReader(bookId, onClose, openTab) {
 
   function jumpTo(m) {
     if (book.mode === 'text') {
-      if (m.s === S.sIdx) setPage(pageOfBlock(m.b), false);
-      else loadSection(m.s, m.b, true);
+      // Sách đã chuyển đổi lại có thể ít chương hơn → không nhảy ra ngoài sách
+      const s = Math.min(Math.max(0, m.s | 0), S.sections.length - 1);
+      if (s === S.sIdx) setPage(pageOfBlock(m.b, m.o), false);
+      else loadSection(s, m.b, true, m.o);
     } else setPage(m.page, false);
     activity();
   }
 
   // ===== Bảng: Mục lục | Trang đã lưu | Ghi chú =====
   const fmtDate = (t) => new Date(t).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
-  const byPos = (a, b) => (a.s ?? 0) - (b.s ?? 0) || (a.b ?? a.page ?? 0) - (b.b ?? b.page ?? 0) || a.createdAt - b.createdAt;
+  const byPos = (a, b) => (a.s ?? 0) - (b.s ?? 0) || (a.b ?? a.page ?? 0) - (b.b ?? b.page ?? 0) || (a.o ?? 0) - (b.o ?? 0) || a.createdAt - b.createdAt;
 
   function hereLocation() {
     const pct = Math.round(progressNow() * 100);
     if (book.mode === 'text') {
-      const b = currentBlock();
+      const { b, o } = here();
       const sec = S.sections[S.sIdx];
-      return { s: S.sIdx, b, label: `${sec.title} · ${pct}%`, snippet: sec.blocks[b].x.slice(0, 140) };
+      return { s: S.sIdx, b, o, label: `${sec.title} · ${pct}%`, snippet: sec.blocks[b].x.slice(0, 140) };
     }
     return { page: S.page, label: `Trang ${S.page + 1}`, snippet: '' };
   }
@@ -378,12 +413,15 @@ export async function openReader(bookId, onClose, openTab) {
 
   function tocView(s) {
     if (book.mode !== 'text') {
-      const input = h('input', { type: 'number', min: 1, max: S.count, placeholder: `1 – ${S.count}`, inputmode: 'numeric' });
+      const input = h('input', { type: 'number', min: 1, max: S.count, placeholder: `1 – ${S.count}`, inputmode: 'numeric', enterkeyhint: 'go' });
+      const goPage = () => {
+        const n = parseInt(input.value, 10);
+        if (n >= 1 && n <= S.count) { s.close(); setPage(n - 1, false); activity(); }
+        else toast(`Nhập số trang từ 1 đến ${S.count}`);
+      };
+      input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); goPage(); } };
       return h('div', {},
-        h('div', { class: 'field' }, input, h('button', { class: 'btn btn-primary', onclick: () => {
-          const n = parseInt(input.value, 10);
-          if (n >= 1 && n <= S.count) { s.close(); setPage(n - 1, false); }
-        } }, 'Đi')),
+        h('div', { class: 'field' }, input, h('button', { class: 'btn btn-primary', onclick: goPage }, 'Đi')),
         h('p', { class: 'muted small' }, 'Sách này là bản scan (ảnh) nên hiển thị nguyên trang.'));
     }
     const list = h('div', { class: 'list' });
@@ -429,11 +467,15 @@ export async function openReader(bookId, onClose, openTab) {
     return wrap;
   }
 
+  let noteOpen = false; // chặn mở 2 hộp "Ghi chú mới" khi bấm 2 lần
   function notesView(s, go) {
     const wrap = h('div');
     wrap.append(h('button', { class: 'btn btn-primary', style: 'width:100%;margin-bottom:12px', onclick: async () => {
+      if (noteOpen) return;
+      noteOpen = true;
       const loc = hereLocation();
       const text = await textBox('Ghi chú mới', '', 'Lưu ghi chú', `Gắn với: ${loc.label}`);
+      noteOpen = false;
       if (text) {
         const n = { id: uid(), bookId: book.id, text: text.slice(0, 5000), createdAt: Date.now(), updatedAt: Date.now(), ...loc };
         await db.put('notes', n);
@@ -476,8 +518,7 @@ export async function openReader(bookId, onClose, openTab) {
     const body = h('div', {});
     const relayout = () => {
       if (book.mode !== 'text') return;
-      const b = currentBlock();
-      renderSection(); layout(); setPage(pageOfBlock(b), false);
+      renderSection(); relayoutKeep();
     };
     const set = (patch, re = true) => { prefs.set(patch); applyStyle(); if (re) relayout(); };
     const row = (label, ctrl, sub) => h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', {}, label), sub ? h('div', { class: 's' }, sub) : null), ctrl);
@@ -516,7 +557,7 @@ export async function openReader(bookId, onClose, openTab) {
   let lastAct = Date.now(), unsaved = 0, sessionSec = 0, sinceBreak = 0;
   const todayBase = await todaySeconds();
   let celebrated = todayBase >= prefs.get().goal * 60;
-  function activity() { lastAct = Date.now(); }
+  function activity() { lastAct = Date.now(); pin = null; } // người dùng tự lật/nhảy trang → bỏ mốc cũ
   const updateRight = () => {
     const m = Math.floor((todayBase + sessionSec) / 60);
     right.textContent = `🔥 ${m}/${prefs.get().goal} phút`;
@@ -556,7 +597,12 @@ export async function openReader(bookId, onClose, openTab) {
   // Giữ màn hình sáng khi đọc
   let wake = null;
   async function requestWake() {
-    try { if (prefs.get().keepAwake && navigator.wakeLock && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch {}
+    try {
+      if (prefs.get().keepAwake && navigator.wakeLock && document.visibilityState === 'visible') {
+        const w = await navigator.wakeLock.request('screen');
+        if (closed) w.release(); else wake = w; // đã đóng sách trong lúc chờ → không giữ màn hình sáng ở thư viện
+      }
+    } catch {}
   }
   const onVis = () => {
     if (document.visibilityState === 'hidden') { flush(); saveBook(); } else { activity(); requestWake(); }
@@ -567,7 +613,7 @@ export async function openReader(bookId, onClose, openTab) {
   const onResize = () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      if (book.mode === 'text') { const b = currentBlock(); layout(); setPage(pageOfBlock(b), false); }
+      if (book.mode === 'text') relayoutKeep();
       else { layoutImages(); setPage(S.page, false); }
     }, 150);
   };
@@ -576,6 +622,8 @@ export async function openReader(bookId, onClose, openTab) {
   window.addEventListener('prefs', onPrefs);
 
   async function close() {
+    if (closed) return; // bấm "Quay lại" 2 lần
+    closed = true;
     clearInterval(ticker); clearInterval(themeTimer); clearTimeout(saveTimer);
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('resize', onResize);
@@ -607,7 +655,7 @@ export async function openReader(bookId, onClose, openTab) {
   if (book.mode === 'text') {
     viewport.append(contentEl);
     if (document.fonts?.ready) await document.fonts.ready;
-    loadSection(S.sIdx, book.pos?.b || 0, false);
+    loadSection(S.sIdx, book.pos?.b || 0, false, book.pos?.o || 0);
   } else {
     try {
       await setupImageMode();
@@ -618,10 +666,12 @@ export async function openReader(bookId, onClose, openTab) {
       }
     } catch {
       toast('Không mở được file PDF');
+      await close(); // không để lại trình đọc trống (chạm vào sẽ lỗi)
+      return null;
     }
   }
   S.ready = true;
-  if (openTab) setTimeout(() => showPanel(openTab), 200);
+  if (openTab) setTimeout(() => { if (!closed) showPanel(openTab); }, 200);
   saveBook();
   active = { close };
   return active;

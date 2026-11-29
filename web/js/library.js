@@ -90,9 +90,15 @@ export async function renderLibrary(view, ctx) {
   view.append(chips, grid);
 }
 
+let menuBusy = false; // bấm ⋯ hai lần nhanh → chỉ mở một bảng
 async function bookMenu(book, ctx) {
-  const marks = await db.byIndex('bookmarks', 'bookId', book.id);
-  const notes = await db.byIndex('notes', 'bookId', book.id).catch(() => []);
+  if (menuBusy) return;
+  menuBusy = true;
+  let marks, notes;
+  try {
+    marks = await db.byIndex('bookmarks', 'bookId', book.id);
+    notes = await db.byIndex('notes', 'bookId', book.id).catch(() => []);
+  } finally { menuBusy = false; }
   const save = async () => { await db.put('books', book); ctx.refresh(); };
   actionSheet(book.title, [
     { label: '📖  Đọc', onClick: () => ctx.openBook(book.id) },
@@ -130,7 +136,14 @@ async function reprocess(book, ctx) {
     const buf = await f.blob.arrayBuffer();
     const nb = await importBuffer(buf, book.title + '.' + book.format, (p) => b.update(p), book.source);
     Object.assign(nb, { title: book.title, author: book.author || nb.author, readSeconds: book.readSeconds, lastOpenedAt: book.lastOpenedAt, finishedAt: book.finishedAt, addedAt: book.addedAt });
+    // Giữ chỗ đang đọc nếu sách vẫn cùng kiểu hiển thị (chữ/ảnh)
+    if (nb.mode === book.mode && book.pos) Object.assign(nb, { pos: book.pos, progress: book.progress || 0 });
     await db.put('books', nb);
+    // Chuyển trang đã lưu và ghi chú sang sách mới (trước đây bị xoá mất cùng sách cũ)
+    for (const store of ['bookmarks', 'notes']) {
+      const items = await db.byIndex(store, 'bookId', book.id).catch(() => []);
+      for (const it of items) await db.put(store, { ...it, bookId: nb.id });
+    }
     await deleteBook(book.id);
     toast('Đã chuyển đổi lại sách');
     ctx.refresh();
