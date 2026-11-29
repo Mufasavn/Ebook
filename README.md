@@ -10,7 +10,7 @@ Web app cài lên màn hình chính iPhone (PWA): **cài một lần, dùng mãi
 3. Mở app từ biểu tượng **Đọc Sách** trên màn hình chính.
 
 ## Tính năng
-- **Thêm sách:** nút *Tải file lên* (PDF, EPUB, TXT từ app Tệp / iCloud Drive) và ô *dán link sách PDF* (Google Drive, Dropbox, link .pdf trực tiếp).
+- **Thêm sách:** nút *Tải file lên* (PDF; cũng nhận EPUB, TXT) từ app Tệp / iCloud Drive. Sách tải trong Safari, Zalo, Google Drive: Chia sẻ → Lưu vào Tệp → Tải file lên.
 - **Chuyển PDF sang dạng dễ đọc:** ghép dòng thành đoạn, bỏ số trang và tiêu đề lặp lại, nhận diện tên chương → hiển thị chữ to, giãn dòng, cách đoạn như sách điện tử. PDF scan (ảnh) được hiển thị nguyên trang.
 - **Đọc:** vuốt trái/phải để lật trang (có thể đảo chiều), chạm mép trái/phải để lật, chạm giữa để ẩn/hiện thanh công cụ, mục lục, toàn màn hình.
 - **Lưu trang:** tự nhớ chỗ đang đọc từng cuốn; lưu nhiều trang 🔖, xoá từng trang hoặc xoá tất cả.
@@ -30,3 +30,8 @@ web/            Web app (HTML/CSS/JS thuần, không cần build)
 ios/            Bản app iOS gốc (SwiftUI) – cần ký bằng Apple ID, không bắt buộc
 ```
 Mỗi lần đẩy code lên nhánh, GitHub Actions tự đăng bản mới lên GitHub Pages; app trên điện thoại tự cập nhật ở lần mở sau.
+
+## Phiên bản
+- **1.6** (đang dùng): phát triển tiếp từ 1.4, chỉ thêm sách bằng *Tải file lên* (đã bỏ tải bằng link).
+- **1.5** (cất riêng, không dùng tiếp): tải link Google Drive qua Drive API, cần khoá API.
+  Mã và hướng dẫn nằm ở `archive/ban-1.5-drive-api/`.

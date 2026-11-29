@@ -1,4 +1,3 @@
-import { downloadBook, importBuffer } from './importer.js';
 import { h, toast, busy, safeUrl } from './util.js';
 
 const SUGGEST = ['Truyện Kiều', 'Số đỏ', 'Tắt đèn', 'Chí Phèo', 'Lục Vân Tiên', 'Sherlock Holmes', 'Jules Verne'];
@@ -62,26 +61,8 @@ export function renderSearch(view, ctx) {
     draw();
   };
   const row = (it) => {
-    const btn = h('button', { class: 'btn btn-ghost', style: 'padding:7px 12px;font-size:14px' }, 'Tải');
-    btn.onclick = async () => {
-      const b = busy(`Đang tải “${it.title}”…`);
-      try {
-        const { buf } = await downloadBook(it.download);
-        b.update(0, 'Đang chuyển sang dạng dễ đọc…');
-        const book = await importBuffer(buf, it.title + '.epub', (p) => b.update(p), it.download);
-        book.title = it.title;
-        if (it.author && it.author !== 'Wikisource') book.author = it.author;
-        const { db } = await import('./db.js');
-        await db.put('books', book);
-        b.close();
-        toast(`Đã thêm “${book.title}” vào Thư viện`);
-        btn.textContent = '✓';
-        btn.disabled = true;
-      } catch (e) {
-        b.close();
-        toast(e.message || 'Không tải được', 6000);
-      }
-    };
+    // Mở link tải trong Safari → lưu file về máy → vào Thư viện bấm “Tải file lên”
+    const btn = h('a', { class: 'btn btn-ghost', style: 'padding:7px 12px;font-size:14px;text-decoration:none', href: it.download, target: '_blank', rel: 'noopener noreferrer' }, 'Tải về máy');
     return h('div', { class: 'row' },
       it.cover ? h('img', { class: 'result-cover', src: it.cover, loading: 'lazy', alt: '' }) : h('div', { class: 'result-cover' }),
       h('div', { class: 'grow' },
@@ -111,9 +92,9 @@ export function renderSearch(view, ctx) {
   const tips = () => h('div', { class: 'card', style: 'margin-top:22px' },
     h('div', { style: 'font-weight:700;margin-bottom:6px' }, '💡 Đọc sách tìm được trên mạng'),
     h('div', { class: 'muted small', style: 'line-height:1.6' },
-      '1. Bấm “Tìm trên Google”, mở trang có file PDF.', h('br'),
-      '2. Nếu có link file: chạm giữ → Sao chép liên kết → vào Thư viện, dán vào ô link.', h('br'),
-      '3. Hoặc tải file về máy (lưu trong mục Tải về của app Tệp) → vào Thư viện bấm “Tải file lên”.'));
+      '1. Bấm “Tải về máy” hoặc tìm trên Google, mở trang có file PDF và tải về.', h('br'),
+      '2. Nếu Safari mở file: bấm Chia sẻ → Lưu vào Tệp.', h('br'),
+      '3. Vào Thư viện bấm “Tải file lên” → chọn file ở mục Gần đây.'));
 
   input.onkeydown = (e) => { if (e.key === 'Enter') run(input.value); };
   view.replaceChildren(

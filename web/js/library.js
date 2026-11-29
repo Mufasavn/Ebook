@@ -1,5 +1,5 @@
 import { db, deleteBook } from './db.js';
-import { importFile, importBuffer, downloadBook } from './importer.js';
+import { importFile, importBuffer } from './importer.js';
 import { h, toast, busy, actionSheet, confirmBox, promptBox } from './util.js';
 
 const PALETTES = [['#8e5b3b', '#4e2f1f'], ['#2f5d62', '#1b3335'], ['#6b4e8c', '#372650'], ['#9c3d3d', '#521f1f'], ['#3d5a80', '#1f2f45'], ['#5c7a3a', '#2f3f1d']];
@@ -23,7 +23,7 @@ let filter = 'all';
 export async function renderLibrary(view, ctx) {
   const books = (await db.all('books')).sort((a, b) => (b.lastOpenedAt || b.addedAt) - (a.lastOpenedAt || a.addedAt));
 
-  // ----- Thêm sách: tải file lên + dán link -----
+  // ----- Thêm sách: tải file lên -----
   const fileInput = h('input', { type: 'file', accept: '.pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain', multiple: true, hidden: true });
   fileInput.onchange = async () => {
     const files = [...fileInput.files];
@@ -41,49 +41,18 @@ export async function renderLibrary(view, ctx) {
       if (files.length === 1) ctx.openBook(last.id);
     }
   };
-  const linkInput = h('input', { type: 'url', placeholder: 'Dán link sách PDF…', inputmode: 'url', autocapitalize: 'off', autocorrect: 'off' });
-  const doLink = async () => {
-    const url = linkInput.value.trim();
-    if (!url) { linkInput.focus(); return toast('Hãy dán link file PDF vào ô trước'); }
-    linkInput.blur();
-    const ctrl = new AbortController();
-    const b = busy('Đang tải sách về…', { onCancel: () => ctrl.abort() });
-    try {
-      const { buf, name } = await downloadBook(url, ctrl.signal);
-      b.update(0, 'Đang chuyển sang dạng dễ đọc…');
-      const book = await importBuffer(buf, name, (p) => b.update(p), url);
-      b.close();
-      linkInput.value = '';
-      toast(`Đã thêm “${book.title}”`);
-      ctx.refresh();
-      ctx.openBook(book.id);
-    } catch (e) {
-      b.close();
-      toast(e.message || 'Không tải được sách', 7000);
-    }
-  };
-  linkInput.onkeydown = (e) => { if (e.key === 'Enter') doLink(); };
 
   const importCard = h('div', { class: 'card import-card' },
     h('h3', {}, 'Thêm sách'),
-    h('p', { class: 'muted small' }, 'PDF, EPUB hoặc TXT – app tự chuyển sang chữ to, giãn dòng, dễ đọc.'),
+    h('p', { class: 'muted small' }, 'Chọn file PDF trong máy (cũng nhận EPUB, TXT) – app tự chuyển sang chữ to, giãn dòng, dễ đọc.'),
     h('button', { class: 'btn btn-primary upload-btn', onclick: () => fileInput.click(), html: '<svg viewBox="0 0 24 24"><path d="M11 16V7.8l-3.3 3.3-1.6-1.6L12 3.6l5.9 5.9-1.6 1.6L13 7.8V16zM4 18h16v2.4H4z"/></svg><span>Tải file lên</span>' }),
     fileInput,
-    h('div', { class: 'or' }, 'hoặc nhập link'),
-    h('div', { class: 'field' }, linkInput, h('button', { class: 'btn btn-ghost', onclick: doLink }, 'Tải về')),
-    h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Hỗ trợ link Google Drive (chia sẻ “Bất kỳ ai có đường liên kết”), Dropbox và link file .pdf trực tiếp.'),
-    h('details', { style: 'margin-top:10px' },
-      h('summary', { class: 'small', style: 'color:var(--accent);font-weight:600' }, 'Thêm sách vừa tải trong Safari / Zalo / Messenger?'),
-      h('div', { class: 'muted small', style: 'line-height:1.6;margin-top:6px' },
-        '1. Đang xem sách, bấm nút Chia sẻ → “Lưu vào Tệp” → Lưu.', h('br'),
-        '2. Quay lại đây, bấm “Tải file lên” → sách nằm trên cùng ở mục Gần đây.', h('br'),
-        'Mẹo: chạm giữ nút tải → “Sao chép liên kết” rồi dán vào ô link ở trên còn nhanh hơn.')),
   );
 
   view.replaceChildren(h('h1', { class: 'page-title' }, 'Thư viện'), importCard);
 
   if (!books.length) {
-    view.append(h('div', { class: 'empty' }, h('div', { class: 'big' }, '📚'), h('p', {}, 'Thư viện còn trống. Bấm “Tải file lên” hoặc dán link sách để bắt đầu.')));
+    view.append(h('div', { class: 'empty' }, h('div', { class: 'big' }, '📚'), h('p', {}, 'Thư viện còn trống. Bấm “Tải file lên” để bắt đầu.')));
     return;
   }
 
