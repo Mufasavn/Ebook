@@ -135,7 +135,7 @@ const DEFAULTS = {
   theme: 'white', autoTheme: true, dayTheme: 'white', nightTheme: 'warm', nightStart: 19, dayStart: 6,
   font: 'times', fontSize: 20, lineHeight: 1.6, paraSpace: 1.1, margin: 34, vpad: 40, align: 'left', indent: false,
   warmth: 0, dim: 0, swipeReverse: false, immersive: false,
-  goal: 20, eyeBreak: true, keepAwake: true, proxyOK: false,
+  goal: 20, eyeBreak: true, keepAwake: true, proxyOK: false, tocIcon: 'sparkle',
 };
 // Kiểm tra từng cài đặt: chỉ nhận khoá đã biết, đúng kiểu, trong khoảng hợp lệ.
 // (Giá trị lạ từ file sao lưu hay localStorage bị bỏ qua → không thể chèn CSS/HTML.)
@@ -163,6 +163,8 @@ export function sanitizePrefs(input) {
       if (FONTS.some((f) => f.id === v)) out[k] = v;
     } else if (k === 'align') {
       if (v === 'left' || v === 'justify') out[k] = v;
+    } else if (k === 'tocIcon') {
+      if (['sparkle', 'book', 'flame', 'moon', 'heart', 'butterfly', 'bunny'].includes(v)) out[k] = v;
     }
   }
   return out;

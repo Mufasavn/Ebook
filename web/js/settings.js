@@ -1,4 +1,5 @@
 import { db } from './db.js';
+import { TOC_ICONS } from './icons.js';
 import { h, toast, prefs, themeDots, switchEl, stepper, THEMES, FONTS, confirmBox, sanitizePrefs, safeUrl } from './util.js';
 
 export async function renderSettings(view, ctx) {
@@ -51,6 +52,12 @@ export async function renderSettings(view, ctx) {
       row('Giảm sáng thêm', h('div', { style: 'width:45%' }, range(p.dim, (v) => set({ dim: v }))))),
     h('p', { class: 'muted small', style: 'line-height:1.5' }, 'Gợi ý: ban ngày dùng nền Trắng hoặc Giấy; ban đêm dùng Đêm ấm (chữ vàng nhạt, ít ánh sáng xanh) để đỡ mỏi mắt và dễ ngủ.'),
 
+    h('div', { class: 'section-title' }, 'Biểu tượng chương đang đọc'),
+    h('p', { class: 'muted small', style: 'margin:-4px 0 10px;line-height:1.5' }, 'Hiện ở chương bạn đang đọc khi mở Mục lục (nút ☰), áp dụng cho mọi cuốn sách.'),
+    h('div', { class: 'icon-grid' }, TOC_ICONS.map((ic) => h('button', {
+      class: 'icon-pick' + (ic.id === p.tocIcon ? ' sel' : ''), 'aria-label': ic.name,
+      onclick: (e) => { set({ tocIcon: ic.id }); document.querySelectorAll('.icon-pick').forEach((b) => b.classList.toggle('sel', b === e.currentTarget)); toast(`Đã chọn: ${ic.name}`); },
+    }, h('span', { html: ic.svg }), ic.name))),
     h('div', { class: 'section-title' }, 'Chữ & trang sách'),
     preview,
     h('div', { class: 'list', style: 'margin-top:12px' },
@@ -75,7 +82,7 @@ export async function renderSettings(view, ctx) {
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: exportBackup }, '⬇︎  Sao lưu dữ liệu ra file'),
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: () => importBackup(ctx) }, '⬆︎  Khôi phục từ file sao lưu')),
     h('p', { class: 'muted small', style: 'line-height:1.5' }, 'Sách và thống kê được lưu ngay trong iPhone, không gửi đi đâu. Nên sao lưu thỉnh thoảng (lưu vào iCloud Drive) để không mất dữ liệu nếu xoá app.'),
-    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản 2.1'),
+    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản 2.2'),
   ].filter(Boolean));
 }
 

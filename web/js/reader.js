@@ -2,6 +2,7 @@
 import { db } from './db.js';
 import { openPdf, renderPageToCanvas, needsVietFix, fixViet } from './pdfreflow.js';
 import { addSession, todaySeconds } from './stats.js';
+import { tocIcon } from './icons.js';
 import { $, h, toast, sheet, confirmBox, textBox, prefs, currentTheme, themeDots, switchEl, stepper, FONTS, THEMES, uid } from './util.js';
 
 const ICON = {
@@ -429,11 +430,12 @@ async function doOpen(bookId, onClose, openTab) {
     S.sections.forEach((sec, i) => {
       if (!sec.toc) return;
       const cur = sec.chapter === S.sections[S.sIdx].chapter;
-      list.append(h('button', { class: 'row', style: 'width:100%;text-align:left' + (cur ? ';color:var(--accent);font-weight:700' : ''), onclick: () => { s.close(); loadSection(i, 'start', true); activity(); } },
+      list.append(h('button', { class: 'row' + (cur ? ' toc-cur' : ''), style: 'width:100%;text-align:left' + (cur ? ';color:var(--accent);font-weight:700' : ''), onclick: () => { s.close(); loadSection(i, 'start', true); activity(); } },
+        cur ? h('span', { class: 'toc-ic', html: tocIcon(prefs.get().tocIcon).svg }) : null,
         h('div', { class: 'grow', style: 'font-family:var(--serif);font-size:17px' }, sec.title),
         h('span', { class: 'muted small' }, Math.round((S.secStart[i] / S.total) * 100) + '%')));
     });
-    setTimeout(() => list.querySelector('[style*="accent"]')?.scrollIntoView({ block: 'center' }), 50);
+    setTimeout(() => list.querySelector('.toc-cur')?.scrollIntoView({ block: 'center' }), 50);
     return list;
   }
 
