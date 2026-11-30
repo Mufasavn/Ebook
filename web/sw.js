@@ -1,7 +1,7 @@
 // Service worker: app chạy được khi không có mạng.
 // - Thư viện (vendor/) và icon: lấy từ bộ nhớ đệm trước (ít khi đổi).
 // - Mã nguồn app: lấy bản mới trên mạng trước, mất mạng thì dùng bản đã lưu → app tự cập nhật.
-const CACHE = 'docsach-v10';
+const CACHE = 'docsach-v11';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/util.js', 'js/importer.js', 'js/pdfreflow.js',

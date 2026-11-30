@@ -56,6 +56,7 @@ async function doOpen(bookId, onClose, openTab) {
   const ttl = h('div', { class: 'ttl' }, book.title);
   const right = h('div', { class: 'right' });
   const posEl = h('div', { class: 'pos' });
+  const miniPos = h('div', { class: 'r-mini' }); // số trang khi ở chế độ toàn màn hình
   const btnToc = h('button', { html: ICON.menu, 'aria-label': 'Mục lục' });
   const btnMark = h('button', { html: ICON.mark, 'aria-label': 'Lưu trang' });
   const btnSet = h('button', { html: ICON.gear, 'aria-label': 'Cài đặt' });
@@ -69,6 +70,7 @@ async function doOpen(bookId, onClose, openTab) {
     h('div', { class: 'r-top' }, back, ttl, right),
     viewport,
     h('div', { class: 'r-bottom' }, btnToc, posEl, btnMark, btnSet, btnFull),
+    miniPos,
     warm, dim,
   );
 
@@ -89,8 +91,6 @@ async function doOpen(bookId, onClose, openTab) {
     st.setProperty('--font', font.css);
     st.setProperty('--align', p.align);
     root.classList.toggle('immersive', !!p.immersive);
-    if (S.ready && S.imm !== !!p.immersive) onResize();
-    S.imm = !!p.immersive;
     btnFull.classList.toggle('on', !!p.immersive);
     warm.style.opacity = p.warmth * 0.35;
     dim.style.opacity = p.dim * 0.65;
@@ -263,6 +263,7 @@ async function doOpen(bookId, onClose, openTab) {
   function onMoved() {
     const pct = Math.round(progressNow() * 100);
     posEl.textContent = book.mode === 'text' ? `${S.page + 1}/${S.count} · ${pct}%` : `Trang ${S.page + 1}/${S.count}`;
+    miniPos.textContent = posEl.textContent;
     const { b, o } = here();
     book.pos = { s: S.sIdx, b, o, page: S.page };
     book.progress = progressNow();

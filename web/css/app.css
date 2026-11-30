@@ -203,7 +203,6 @@ input, select { font: inherit; color: inherit; }
 #reader.immersive .r-top, #reader.immersive .r-bottom { opacity: 0; pointer-events: none; }
 
 .r-viewport { position: absolute; left: 0; right: 0; top: calc(var(--sat) + 60px); bottom: calc(64px + var(--sab)); overflow: hidden; z-index: 2; touch-action: pan-y; }
-#reader.immersive .r-viewport { top: calc(var(--sat) + 22px); bottom: calc(26px + var(--sab)); }
 .r-content {
   height: 100%; position: relative; will-change: transform;
   font-family: var(--font); font-size: var(--fs); line-height: var(--lh); text-align: var(--align);
@@ -252,11 +251,9 @@ html, body { min-height: var(--app-h, 100%); }
 .r-top { height: 46px; }
 .r-bottom { height: calc(46px + var(--sab)); padding-bottom: max(calc(var(--sab) - 10px), 0px); }
 .r-viewport { top: calc(var(--sat) + 52px); bottom: calc(50px + var(--sab)); }
-#reader.immersive .r-viewport { top: calc(var(--sat) + 26px); bottom: calc(18px + var(--sab)); }
 
 /* Khoảng trống phía trên và dưới vùng chữ (dễ đọc hơn) */
 .r-viewport { top: calc(var(--sat) + 46px + var(--vpad, 40px)); bottom: calc(46px + var(--sab) + var(--vpad, 40px)); }
-#reader.immersive .r-viewport { top: calc(var(--sat) + var(--vpad, 40px)); bottom: calc(var(--sab) + var(--vpad, 40px)); }
 
 /* Hộp hỏi (Đồng ý/Huỷ) luôn nằm trên khung "Đang tải…" */
 .sheet-backdrop { z-index: 115; }
@@ -283,3 +280,11 @@ html, body { min-height: var(--app-h, 100%); }
 .sheet h3 > button { flex: none; margin-left: 12px; white-space: nowrap; }
 .note-text, .sheet .row .grow, .sheet .row .t, .sheet .row .s { overflow-wrap: anywhere; }
 .cover .gen b { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Toàn màn hình: vùng chữ giữ nguyên (không chia lại trang → không giật), thanh công cụ mờ dần;
+   hiện một dòng số trang nhỏ ở dưới */
+.r-top, .r-bottom { transition: opacity .25s ease; }
+.r-mini { position: absolute; left: 0; right: 0; bottom: calc(var(--sab) + 16px); z-index: 4; text-align: center;
+  font-size: 12px; color: var(--r-muted); opacity: 0; transition: opacity .25s ease; pointer-events: none;
+  font-family: ui-rounded, -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+#reader.immersive .r-mini { opacity: .9; }
