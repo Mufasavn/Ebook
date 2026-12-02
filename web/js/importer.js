@@ -1,6 +1,6 @@
 // Nhập sách: PDF / EPUB / TXT → nội dung chữ chảy tự do, lưu vào máy
 import { db } from './db.js';
-import { openPdf, pdfToBook, toSections, renderPageToCanvas } from './pdfreflow.js';
+import { openPdf, pdfToBook, toSections, renderPageToCanvas, normalizeVi, fixLegacy } from './pdfreflow.js';
 import { uid, confirmBox, prefs } from './util.js';
 
 let jszipPromise;
@@ -95,7 +95,7 @@ async function epubToBook(buf) {
     const blocks = [];
     const push = (t, raw) => {
       for (const piece of raw.split('\n')) {
-        const x = piece.replace(/\s+/g, ' ').trim().normalize('NFC');
+        const x = normalizeVi(fixLegacy(piece.replace(/\s+/g, ' ').trim()).normalize('NFC'));
         if (x) blocks.push({ t, x });
       }
     };
@@ -170,7 +170,7 @@ function txtToBook(buf) {
   const hardWrapped = lens.length > 0 && lens[Math.floor(lens.length * 0.9)] <= 100;
   const paras = hardWrapped && /\n\s*\n/.test(text) ? text.split(/\n\s*\n+/) : text.split('\n');
   const HEAD = /^(chương|phần|hồi|quyển|chapter|part)\b.{0,60}$/i;
-  const blocks = paras.map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  const blocks = paras.map((p) => normalizeVi(fixLegacy(p.replace(/\s+/g, ' ').trim()).normalize('NFC'))).filter(Boolean)
     .map((x) => ({ t: HEAD.test(x) ? 'h' : 'p', x }));
   return { sections: toSections(blocks), mode: 'text' };
 }

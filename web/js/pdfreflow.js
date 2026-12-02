@@ -67,7 +67,7 @@ const NUCLEI_OPEN = ['ai', 'ao', 'au', 'ay', 'âu', 'ây', 'eo', 'êu', 'ia', 'i
   'iêu', 'yêu', 'oai', 'oay', 'oao', 'oeo', 'uây', 'uôi', 'ươi', 'ươu', 'uya', 'uyu', 'ya'];
 const NUCLEI_CLOSED = ['a', 'ă', 'â', 'e', 'ê', 'i', 'o', 'ô', 'ơ', 'u', 'ư', 'y', 'iê', 'yê', 'uô', 'ươ', 'oa', 'oă', 'oe', 'uâ', 'uê', 'uy', 'uyê'];
 const VI_STRICT = new RegExp(`^(ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdđghklmnpqrstvx])?(?:(${NUCLEI_OPEN.join('|')})|(${NUCLEI_CLOSED.join('|')})(ch|ng|nh|[cmnpt])?)$`);
-function viValid(w) {
+export function viValid(w) {
   if (!w) return false;
   const nfd = w.toLowerCase().normalize('NFD');
   const tones = (nfd.match(/[̣̀́̃̉]/g) || []).length;
@@ -106,6 +106,40 @@ export function fixLegacy(text) {
   };
   const [out, tcvn] = run(false);
   return tcvn ? run(true)[0] : out;
+}
+
+// ===== Chuẩn hoá chữ tiếng Việt (áp dụng cho mọi sách: PDF, EPUB, TXT) =====
+const VI_MARK = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
+// Hai âm tiết bị dính do mất dấu cách khi xuất PDF ("buồnngủ" → "buồn ngủ")
+function splitGlued(w) {
+  if (w.length < 4 || !VI_MARK.test(w) || viValid(w)) return w;
+  for (let k = 2; k <= w.length - 2; k++) {
+    const a = w.slice(0, k), b = w.slice(k);
+    if (/^[bcdđghklmnpqrstvx]/i.test(b) && viValid(a) && viValid(b)) return a + ' ' + b;
+  }
+  return w;
+}
+export function normalizeVi(text) {
+  return text
+    // Ð/ð (chữ Iceland, trông giống hệt) bị dùng thay Đ/đ → sai khi tìm kiếm, có phông hiển thị lệch
+    .replace(/Ð(?=[\p{L}\-\s]|$)/gu, 'Đ').replace(/ð(?=\p{L})/gu, 'đ')
+    .replace(/[\p{L}\p{M}]+/gu, splitGlued);
+}
+// Sau khi ghép đoạn: chuẩn hoá chữ, bỏ tiêu đề chạy kèm số trang còn sót ("MỤC LỤC 3" khi đã có "MỤC LỤC")
+export function tidyBlocks(blocks) {
+  const seen = new Set();
+  const out = [];
+  for (const b of blocks) {
+    b.x = normalizeVi(b.x);
+    if (b.t === 'h') {
+      const k = b.x.toLowerCase().replace(/\s+/g, ' ').trim();
+      const m = k.match(/^(.*\D)\s+\d{1,3}$/);
+      if (m && seen.has(m[1].trim())) continue;
+      seen.add(k);
+    }
+    out.push(b);
+  }
+  return out;
 }
 
 // Gom các mảnh chữ của một trang thành các dòng
@@ -239,6 +273,73 @@ export function fixViet(text) {
   });
 }
 
+// ===== Tự học bảng sửa lỗi phông (mỗi PDF hỏng một kiểu: '{' có thể là 'à' hoặc 'ý'…) =====
+// Ký hiệu lạ nằm trong từ được thử thay bằng từng nguyên âm có dấu; chọn nguyên âm làm cho các từ
+// sau khi sửa trùng nhiều nhất với những từ viết đúng ở chỗ khác trong chính cuốn sách.
+const ODD_CHARS = ['{', '|', '}', '~', '^', '`', '@'];
+const VI_VOWELS_ALL = [...'àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ'];
+const escRe = (c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function brokenRe(c) {
+  const e = escRe(c);
+  return new RegExp(`(?<=\\p{L})${e}|${e}(?=\\p{L})|(?<=^|\\s)${e}(?=$|\\s|[.,;:!?)”"])`, 'gu');
+}
+export function learnBrokenMap(text, debug) {
+  const map = new Map();
+  const letters = (text.match(LETTERS) || []).length || 1;
+  if ((text.toLowerCase().match(VIET_CHARS) || []).length / letters < 0.02) return map; // không phải tiếng Việt
+  const ODD_RE = /[{|}~^`@]/;
+  const toks = (text.match(/[\p{L}{|}~^`@]+/gu) || []).map((w) => w.toLowerCase());
+  // Từ và cặp từ viết đúng trong sách = "từ điển" của chính cuốn sách
+  const freq = new Map(), bi = new Map();
+  for (let i = 0; i < toks.length; i++) {
+    if (ODD_RE.test(toks[i])) continue;
+    freq.set(toks[i], (freq.get(toks[i]) || 0) + 1);
+    if (i + 1 < toks.length && !ODD_RE.test(toks[i + 1])) { const k = toks[i] + ' ' + toks[i + 1]; bi.set(k, (bi.get(k) || 0) + 1); }
+  }
+  for (const c of ODD_CHARS) {
+    const occ = [];
+    for (let i = 0; i < toks.length; i++) {
+      const w = toks[i];
+      if (w.includes(c) && !ODD_RE.test(w.split(c).join(''))) occ.push([toks[i - 1] || '', w, toks[i + 1] || '']);
+    }
+    if (occ.length < 5) continue;
+    const scores = [];
+    for (const v of VI_VOWELS_ALL) {
+      let score = 0;
+      for (const [l, w, r] of occ) {
+        const f = w.split(c).join(v);
+        if (!viValid(f)) continue;
+        score += 1;
+        if (freq.get(f)) score += 1;
+        // đi cùng từ trước / từ sau giống như ở chỗ khác trong sách → bằng chứng mạnh
+        if (bi.get(l + ' ' + f)) score += 2;
+        if (bi.get(f + ' ' + r)) score += 3;
+      }
+      scores.push([v, score]);
+    }
+    scores.sort((x, y) => y[1] - x[1]);
+    const [[best, s1], [, s2]] = scores;
+    if (debug) debug.push([c, occ.length, scores.slice(0, 4)]);
+    if (s1 >= occ.length * 1.5 && s1 > s2 * 1.2) map.set(c, best);
+  }
+  // Phông hỏng thường lệch đều một khoảng mã (vd { | } ~ → à á â ã cùng lệch 0x65).
+  // Nếu ≥2 ký hiệu học được cùng độ lệch → áp độ lệch đó cho mọi ký hiệu lạ (kể cả ký hiệu không có chỗ đúng để học)
+  const offs = new Map();
+  for (const [c, v] of map) { const d = v.codePointAt(0) - c.codePointAt(0); offs.set(d, (offs.get(d) || 0) + 1); }
+  const [d, n] = [...offs].sort((a, b) => b[1] - a[1])[0] || [];
+  if (n >= 2) {
+    for (const c of ODD_CHARS) {
+      const v = String.fromCodePoint(c.codePointAt(0) + d);
+      if (VI_VOWELS_ALL.includes(v) && toks.some((w) => w.includes(c))) map.set(c, v);
+    }
+  }
+  return map;
+}
+export function applyBrokenMap(text, map) {
+  for (const [c, v] of map) text = text.replace(brokenRe(c), v);
+  return text;
+}
+
 export async function pdfToBook(pdf, onProgress = () => {}) {
   const pages = [];
   let totalChars = 0;
@@ -254,7 +355,12 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
   }
 
   const allText = pages.flatMap((p) => p.lines.map((l) => l.text)).join(' ');
-  if (needsVietFix(allText)) for (const p of pages) for (const l of p.lines) l.text = fixViet(l.text);
+  // Tự học bảng sửa chữ lỗi phông của riêng cuốn sách này; không học được thì dùng bảng mặc định
+  const learned = learnBrokenMap(allText);
+  if (learned.size) for (const p of pages) for (const l of p.lines) l.text = applyBrokenMap(l.text, learned);
+  // Ký hiệu chưa học được: dùng bảng mặc định ({ | } ~ → à á â ã) nếu sách có dấu hiệu lỗi kiểu này
+  const rest = pages.flatMap((p) => p.lines.map((l) => l.text)).join(' ');
+  if (needsVietFix(rest)) for (const p of pages) for (const l of p.lines) l.text = fixViet(l.text);
   const isViet = (allText.toLowerCase().match(VIET_CHARS) || []).length > (allText.match(LETTERS) || []).length * 0.02;
   const sample = pages.slice(0, 30).flatMap((p) => p.lines.map((l) => l.text)).join(' ');
   if (totalChars < pdf.numPages * 40) return { mode: 'image', reason: 'scan' };
@@ -336,6 +442,8 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
   pages.forEach((p, pi) => {
     notesReady = true; // chú thích của trang trước được chèn ở lần ngắt đoạn kế tiếp
     const pageNotes = splitNotes(p);
+    // Số chú thích nhỏ in cao ("(1)", "1") nằm thành dòng riêng → bỏ (chú thích vẫn hiện sau đoạn văn)
+    p.lines = p.lines.filter((l) => !(l.size < body * 0.8 && /^\(?\[?\d{1,3}\]?\)?$/.test(l.text)));
     const g = geoms[pi] || fb[pi % 2];
     const width = Math.max(g.right - g.left, body * 10);
     p.lines.forEach((line, i) => {
@@ -395,7 +503,7 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
   flush();
   for (const b of blocks) b.x = b.x.replace(/\u00AD/g, '');
 
-  return { mode: 'text', blocks };
+  return { mode: 'text', blocks: tidyBlocks(blocks) };
 }
 
 function removeHeadersFooters(pages) {
@@ -414,15 +522,19 @@ function removeHeadersFooters(pages) {
   const limit = Math.max(3, n * 0.2);
   // Tiêu đề chạy kèm số trang (vd "LỜI NÓI ĐẦU 3", "LỜI NÓI ĐẦU 5"): lặp ở các trang lân cận
   const zoneKeys = pages.map((p) => new Set(p.lines.filter((l) => inZone(l, p)).map((l) => key(l.text))));
-  const nearRepeat = (pi, k) => {
+  // Cỡ chữ phổ biến của sách (tiêu đề chạy thường nhỏ bằng hoặc nhỏ hơn chữ thân bài)
+  const allSizes = pages.flatMap((p) => p.lines.map((l) => l.size)).sort((a, b) => a - b);
+  const bodyGuess = allSizes[Math.floor(allSizes.length / 2)] || 10;
+  const nearRepeat = (pi, k, l) => {
     if (!k.includes('#') || k.length > 90) return false;
     let c = 0;
     for (let j = Math.max(0, pi - 6); j <= Math.min(n - 1, pi + 6); j++) if (j !== pi && zoneKeys[j].has(k)) c++;
-    return c >= 2;
+    // Lặp ở ≥2 trang gần đó; hoặc ở 1 trang nếu chữ không to hơn thân bài (tiêu đề chạy của chương ngắn)
+    return c >= 2 || (c >= 1 && l.size <= bodyGuess * 1.05);
   };
   const pageNum = /^[-–—\s]*(trang|page)?\s*[\divxlc]{1,5}\s*([-–—/]|of|trên)?\s*\d*[-–—\s]*$/i;
   pages.forEach((p, pi) => {
-    p.lines = p.lines.filter((l) => !(inZone(l, p) && (pageNum.test(l.text) || (n >= 5 && counts.get(key(l.text)) >= limit) || nearRepeat(pi, key(l.text)))));
+    p.lines = p.lines.filter((l) => !(inZone(l, p) && (pageNum.test(l.text) || (n >= 5 && counts.get(key(l.text)) >= limit) || nearRepeat(pi, key(l.text), l))));
   });
 }
 

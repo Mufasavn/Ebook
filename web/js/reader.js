@@ -1,6 +1,6 @@
 // Trình đọc: chia trang như sách giấy, vuốt để lật, giao diện dễ đọc
 import { db } from './db.js';
-import { openPdf, renderPageToCanvas, needsVietFix, fixViet } from './pdfreflow.js';
+import { openPdf, renderPageToCanvas, needsVietFix, fixViet, learnBrokenMap, applyBrokenMap, normalizeVi } from './pdfreflow.js';
 import { addSession, todaySeconds } from './stats.js';
 import { tocIcon } from './icons.js';
 import { $, h, toast, sheet, confirmBox, textBox, prefs, currentTheme, themeDots, switchEl, stepper, FONTS, THEMES, uid } from './util.js';
@@ -30,8 +30,10 @@ async function doOpen(bookId, onClose, openTab) {
   if (content && book.format === 'pdf') {
     // Sửa lỗi chữ cho sách đã nhập bằng bản cũ
     const all = content.sections.map((s) => s.blocks.map((b) => b.x).join(' ')).join(' ');
-    if (needsVietFix(all)) {
-      for (const s of content.sections) { s.title = fixViet(s.title); for (const b of s.blocks) b.x = fixViet(b.x); }
+    const learned = learnBrokenMap(all);
+    if (learned.size || needsVietFix(all) || /[Ðð]/.test(all)) {
+      const fix = (t) => { let x = learned.size ? applyBrokenMap(t, learned) : t; if (needsVietFix(x)) x = fixViet(x); return normalizeVi(x); };
+      for (const s of content.sections) { s.title = fix(s.title); for (const b of s.blocks) b.x = fix(b.x); }
       await db.put('contents', content);
     }
   }
