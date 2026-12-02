@@ -344,3 +344,6 @@ html, body { min-height: var(--app-h, 100%); }
   background: var(--bg); border: 1px solid var(--line); font-size: 12px; line-height: 1.2; text-align: center; }
 .icon-pick .ti { width: 34px; height: 34px; }
 .icon-pick.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+
+/* Chú thích cuối trang (tách khỏi đoạn văn) */
+.r-content p.fn { font-size: .78em; line-height: 1.45; color: var(--r-muted); border-left: 2px solid var(--r-soft); padding-left: .7em; margin-top: -.3em; text-indent: 0; }

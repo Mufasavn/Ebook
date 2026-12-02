@@ -29,6 +29,85 @@ function cleanText(s) {
     .trim();
 }
 
+
+// ===== Phông chữ cũ: VNI và TCVN3 (ABC) — rất hay gặp trong sách Phật giáo, sách Việt cũ =====
+// Mỗi từ không hợp lệ được thử giải mã; chỉ nhận khi kết quả là âm tiết tiếng Việt thật.
+const T = { s: '́', h: '̀', r: '̉', x: '̃', j: '̣', c: '̂', b: '̆' };
+const VNI_MOD = {
+  'ù': T.s, 'ø': T.h, 'û': T.r, 'õ': T.x, 'ï': T.j,
+  'â': T.c, 'á': T.c + T.s, 'à': T.c + T.h, 'å': T.c + T.r, 'ã': T.c + T.x, 'ä': T.c + T.j,
+  'ê': T.b, 'é': T.b + T.s, 'è': T.b + T.h, 'ú': T.b + T.r, 'ü': T.b + T.x, 'ë': T.b + T.j,
+};
+const VNI_CHAR = { 'ô': 'ơ', 'ö': 'ư', 'ñ': 'đ', 'æ': 'ỉ', 'ó': 'ĩ', 'ò': 'ị', 'î': 'ỵ' };
+const isUp = (c) => c !== c.toLowerCase();
+function vniDecode(w) {
+  let out = '';
+  for (const ch of w) {
+    const lo = ch.toLowerCase();
+    const last = out.normalize('NFD').replace(/[̀-ͯ]/g, '').slice(-1).toLowerCase();
+    if (VNI_MOD[lo] && /[aeiouyơư]/.test(last)) out += VNI_MOD[lo];
+    else if (VNI_CHAR[lo]) out += isUp(ch) ? VNI_CHAR[lo].toUpperCase() : VNI_CHAR[lo];
+    else out += ch;
+  }
+  return out.normalize('NFC');
+}
+const TCVN = {
+  '¸': 'á', 'µ': 'à', '¶': 'ả', '·': 'ã', '¹': 'ạ', '¨': 'ă', '¾': 'ắ', '»': 'ằ', '¼': 'ẳ', '½': 'ẵ', 'Æ': 'ặ',
+  '©': 'â', 'Ê': 'ấ', 'Ç': 'ầ', 'È': 'ẩ', 'É': 'ẫ', 'Ë': 'ậ', 'Ð': 'é', 'Ì': 'è', 'Î': 'ẻ', 'Ï': 'ẽ', 'Ñ': 'ẹ',
+  'ª': 'ê', 'Õ': 'ế', 'Ò': 'ề', 'Ó': 'ể', 'Ô': 'ễ', 'Ö': 'ệ', 'Ý': 'í', '×': 'ì', 'Ø': 'ỉ', 'Ü': 'ĩ', 'Þ': 'ị',
+  'ã': 'ó', 'ß': 'ò', 'á': 'ỏ', 'â': 'õ', 'ä': 'ọ', '«': 'ô', 'è': 'ố', 'å': 'ồ', 'æ': 'ổ', 'ç': 'ỗ', 'é': 'ộ',
+  '¬': 'ơ', 'í': 'ớ', 'ê': 'ờ', 'ë': 'ở', 'ì': 'ỡ', 'î': 'ợ', 'ó': 'ú', 'ï': 'ù', 'ñ': 'ủ', 'ò': 'ũ', 'ô': 'ụ',
+  '­': 'ư', 'ø': 'ứ', 'õ': 'ừ', 'ö': 'ử', '÷': 'ữ', 'ù': 'ự', 'ý': 'ý', 'ú': 'ỳ', 'û': 'ỷ', 'ü': 'ỹ', 'þ': 'ỵ',
+  '®': 'đ', '¡': 'Ă', '¢': 'Â', '£': 'Ê', '¤': 'Ô', '¥': 'Ơ', '¦': 'Ư', '§': 'Đ',
+};
+function tcvnDecode(w) { let out = ''; for (const ch of w) out += TCVN[ch] ?? ch; return out.normalize('NFC'); }
+
+// Kiểm tra âm tiết tiếng Việt chặt chẽ: phụ âm đầu + vần có thật + phụ âm cuối hợp lệ, tối đa 1 dấu thanh
+const NUCLEI_OPEN = ['ai', 'ao', 'au', 'ay', 'âu', 'ây', 'eo', 'êu', 'ia', 'iu', 'oi', 'ôi', 'ơi', 'ui', 'ưi', 'ưu', 'ua', 'ưa', 'uơ',
+  'iêu', 'yêu', 'oai', 'oay', 'oao', 'oeo', 'uây', 'uôi', 'ươi', 'ươu', 'uya', 'uyu', 'ya'];
+const NUCLEI_CLOSED = ['a', 'ă', 'â', 'e', 'ê', 'i', 'o', 'ô', 'ơ', 'u', 'ư', 'y', 'iê', 'yê', 'uô', 'ươ', 'oa', 'oă', 'oe', 'uâ', 'uê', 'uy', 'uyê'];
+const VI_STRICT = new RegExp(`^(ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdđghklmnpqrstvx])?(?:(${NUCLEI_OPEN.join('|')})|(${NUCLEI_CLOSED.join('|')})(ch|ng|nh|[cmnpt])?)$`);
+function viValid(w) {
+  if (!w) return false;
+  const nfd = w.toLowerCase().normalize('NFD');
+  const tones = (nfd.match(/[̣̀́̃̉]/g) || []).length;
+  if (tones > 1) return false;
+  const base = nfd.replace(/[̣̀́̃̉]/g, '').normalize('NFC');
+  return VI_STRICT.test(base) || (/^gi/.test(base) && VI_STRICT.test('g' + base.slice(2)));
+}
+// Trả về [chữ đã sửa, cách giải mã ('vni' | 'tcvn' | '')]
+function fixLegacyWord(core, force) {
+  if (!/[¡-ÿ]/.test(core)) return [core, ''];
+  const parts = core.split('-');
+  if (force) {
+    // Dòng đã chắc chắn là TCVN3: giải mã cả chữ "trông như đúng" (vd "mét" thật ra là "một")
+    const out = parts.map((p) => (p && /[¡-ÿ]/.test(p) ? tcvnDecode(p) : p));
+    if (out.every((p, i) => !parts[i] || !/[¡-ÿ]/.test(parts[i]) || viValid(p))) return [out.join('-'), 'tcvn'];
+  }
+  if (parts.every((p) => !p || viValid(p) || !/\p{L}|[¡-ÿ]/u.test(p))) return [core, '']; // đã đúng tiếng Việt
+  for (const [fn, how] of [[vniDecode, 'vni'], [tcvnDecode, 'tcvn']]) {
+    const out = parts.map((p) => (p && !viValid(p) ? fn(p) : p));
+    if (out.every((p, i) => !parts[i] || viValid(parts[i]) || viValid(p))) return [out.join('-'), how];
+  }
+  return [core, ''];
+}
+export function fixLegacy(text) {
+  if (!/[¡-ÿ]/.test(text)) return text;
+  const run = (force) => {
+    let tcvn = 0;
+    const out = text.replace(/\S+/g, (tok) => {
+      const m = tok.match(/^([("'“‘«\[*]*)(.*?)([)"'”’»\].,;:!?…*]*)$/s);
+      if (!m || !m[2]) return tok;
+      const [w, how] = fixLegacyWord(m[2], force);
+      if (how === 'tcvn') tcvn++;
+      return m[1] + w + m[3];
+    });
+    return [out, tcvn];
+  };
+  const [out, tcvn] = run(false);
+  return tcvn ? run(true)[0] : out;
+}
+
 // Gom các mảnh chữ của một trang thành các dòng
 function buildLines(items, pageHeight) {
   const frags = [];
@@ -75,7 +154,7 @@ function buildLines(items, pageHeight) {
       end = Math.max(end ?? -Infinity, f.x + f.w);
       for (let k = Math.min(f.s.trim().length, 40); k > 0; k--) sizes.push(f.size); // cỡ chữ tính theo số ký tự
     }
-    text = cleanText(text);
+    text = cleanText(fixLegacy(text));
     if (!text) continue;
     // Dòng mục lục: "Tên chương ....... 12" hoặc số trang đứng cách xa ở cuối dòng
     let toc = false;
@@ -203,7 +282,10 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
     if (bodyLines.length < 4) return null;
     const counts = new Map();
     for (const l of bodyLines) { const k = Math.round(l.x); counts.set(k, (counts.get(k) || 0) + 1); }
-    const left = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+    // Lề trái = vị trí nhỏ nhất có nhiều dòng bắt đầu (trang nhiều dòng thụt vào như "* …" không làm sai lề)
+    const maxC = Math.max(...counts.values());
+    const strong = [...counts.entries()].filter(([, c]) => c >= Math.max(2, maxC * 0.25)).sort((a, b) => a[0] - b[0]);
+    const left = strong.length ? strong[0][0] : [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
     const ends = bodyLines.map((l) => l.xEnd).sort((a, b) => a - b);
     const right = ends[Math.floor(ends.length * 0.9)];
     // Trang thơ: hầu hết các dòng bắt đầu bằng chữ hoa và ít dòng chạm lề phải → mỗi dòng một đoạn
@@ -225,9 +307,35 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
   let hang = null; // các dòng bị drop cap đẩy sang phải: không phải thụt đầu dòng
   // "trọng1[1]" → "trọng[1]": số chú thích nhỏ bị lặp trước [1]
   const tidy = (x) => x.replace(/(\d{1,3}) ?\[\1\]/g, '[$1]');
-  const flush = () => { if (cur) { cur.x = tidy(cur.x); blocks.push(cur); cur = null; } };
+  let pendingNotes = []; // chú thích cuối trang chờ chèn sau đoạn văn đang dở
+  const flush = () => {
+    if (cur) { cur.x = tidy(cur.x); blocks.push(cur); cur = null; }
+    if (pendingNotes.length && notesReady) { blocks.push(...pendingNotes); pendingNotes = []; }
+  };
+  let notesReady = false;
+  // Tách các dòng chữ nhỏ nằm dưới dòng thân bài cuối cùng của trang
+  const splitNotes = (p) => {
+    let lastBody = -1;
+    p.lines.forEach((l, i) => { if (l.size >= body * 0.92) lastBody = i; });
+    if (lastBody < 3) return []; // trang bìa / trang ít chữ: không có chú thích
+    const tail = p.lines.slice(lastBody + 1);
+    if (!tail.length || !tail.every((l) => l.size <= body * 0.88 && l.y > p.height * 0.5)) return [];
+    if (!/^(\[?\d{1,3}\]?|[*†‡])(\s|$|\p{Lu})/u.test(tail[0].text)) return []; // chú thích luôn mở đầu bằng số hoặc dấu *
+    p.lines = p.lines.slice(0, lastBody + 1);
+    const notes = [];
+    for (const l of tail) {
+      const startsNote = /^(\[?\d{1,3}\]?|[*†‡])(\s|$|\p{Lu})/u.test(l.text) || !notes.length;
+      const last = notes[notes.length - 1];
+      if (!startsNote && last) last.x = joinText(last.x, l.text);
+      else if (last && /^\d{1,3}$/.test(last.x)) last.x += ' ' + l.text; // số chú thích đứng riêng một dòng
+      else notes.push({ t: 'n', x: l.text });
+    }
+    return notes;
+  };
 
   pages.forEach((p, pi) => {
+    notesReady = true; // chú thích của trang trước được chèn ở lần ngắt đoạn kế tiếp
+    const pageNotes = splitNotes(p);
     const g = geoms[pi] || fb[pi % 2];
     const width = Math.max(g.right - g.left, body * 10);
     p.lines.forEach((line, i) => {
@@ -281,7 +389,9 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
       prevWasHeading = false;
       prev = { ...line, right: g.right };
     });
+    if (pageNotes.length) { pendingNotes.push(...pageNotes); notesReady = false; }
   });
+  notesReady = true;
   flush();
   for (const b of blocks) b.x = b.x.replace(/\u00AD/g, '');
 
@@ -302,10 +412,18 @@ function removeHeadersFooters(pages) {
     }
   }
   const limit = Math.max(3, n * 0.2);
+  // Tiêu đề chạy kèm số trang (vd "LỜI NÓI ĐẦU 3", "LỜI NÓI ĐẦU 5"): lặp ở các trang lân cận
+  const zoneKeys = pages.map((p) => new Set(p.lines.filter((l) => inZone(l, p)).map((l) => key(l.text))));
+  const nearRepeat = (pi, k) => {
+    if (!k.includes('#') || k.length > 90) return false;
+    let c = 0;
+    for (let j = Math.max(0, pi - 6); j <= Math.min(n - 1, pi + 6); j++) if (j !== pi && zoneKeys[j].has(k)) c++;
+    return c >= 2;
+  };
   const pageNum = /^[-–—\s]*(trang|page)?\s*[\divxlc]{1,5}\s*([-–—/]|of|trên)?\s*\d*[-–—\s]*$/i;
-  for (const p of pages) {
-    p.lines = p.lines.filter((l) => !(inZone(l, p) && (pageNum.test(l.text) || (n >= 5 && counts.get(key(l.text)) >= limit))));
-  }
+  pages.forEach((p, pi) => {
+    p.lines = p.lines.filter((l) => !(inZone(l, p) && (pageNum.test(l.text) || (n >= 5 && counts.get(key(l.text)) >= limit) || nearRepeat(pi, key(l.text)))));
+  });
 }
 
 // Chia thành các phần (chương). Chương quá dài được chia nhỏ để lật trang mượt.

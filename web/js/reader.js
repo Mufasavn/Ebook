@@ -112,6 +112,7 @@ async function doOpen(bookId, onClose, openTab) {
       el.textContent = b.x;
       el.dataset.b = i;
       if (indent && b.t === 'p') el.className = 'indent';
+      if (b.t === 'n') el.className = 'fn'; // chú thích cuối trang
       frag.append(el);
     });
     if (S.sIdx === S.sections.length - 1) frag.append(h('p', { class: 'chap-end' }, '— Hết —'));
