@@ -347,3 +347,8 @@ html, body { min-height: var(--app-h, 100%); }
 
 /* Chú thích cuối trang (tách khỏi đoạn văn) */
 .r-content p.fn { font-size: .78em; line-height: 1.45; color: var(--r-muted); border-left: 2px solid var(--r-soft); padding-left: .7em; margin-top: -.3em; text-indent: 0; }
+
+/* Hình minh hoạ trong sách */
+.r-content img.pimg { display: block; height: auto; max-height: var(--colh, 70vh); margin: .3em auto 1em; object-fit: contain;
+  break-inside: avoid; border-radius: 3px; }
+#reader[data-dark] .r-content img.pimg { filter: brightness(.82) contrast(.95); }

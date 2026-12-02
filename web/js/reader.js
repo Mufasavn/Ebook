@@ -110,8 +110,21 @@ async function doOpen(bookId, onClose, openTab) {
     sec.blocks.forEach((b, i) => {
       S.blockStart.push(a);
       a += b.x.length;
-      const el = document.createElement(b.t === 'h' ? 'h2' : 'p');
-      el.textContent = b.x;
+      let el;
+      if (b.t === 'img') {
+        // Hình minh hoạ: giữ tỉ lệ, vừa khung trang (không bị cắt đôi giữa 2 trang)
+        el = document.createElement('img');
+        el.className = 'pimg';
+        el.alt = '';
+        el.decoding = 'async';
+        const ratio = b.w && b.h ? b.w / b.h : 1;
+        el.style.aspectRatio = `${b.w || 1} / ${b.h || 1}`;
+        el.style.width = `min(100%, calc(var(--colh, 70vh) * ${ratio.toFixed(4)}))`;
+        if (/^data:image\/(jpeg|png|webp|gif);base64,/.test(b.src || '')) el.src = b.src;
+      } else {
+        el = document.createElement(b.t === 'h' ? 'h2' : 'p');
+        el.textContent = b.x;
+      }
       el.dataset.b = i;
       if (indent && b.t === 'p') el.className = 'indent';
       if (b.t === 'n') el.className = 'fn'; // chú thích cuối trang
@@ -131,6 +144,7 @@ async function doOpen(bookId, onClose, openTab) {
       width: colW + 'px', marginLeft: p.margin + 'px', height: vh + 'px',
       columnWidth: colW + 'px', columnGap: 2 * p.margin + 'px', transition: 'none', transform: 'translate3d(0,0,0)',
     });
+    contentEl.style.setProperty('--colh', Math.max(120, vh - 28) + 'px'); // chiều cao tối đa của hình
     S.step = vw;
     const base = contentEl.getBoundingClientRect().left;
     const els = contentEl.querySelectorAll('[data-b]');

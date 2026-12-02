@@ -40,7 +40,7 @@ const VNI_MOD = {
 };
 const VNI_CHAR = { 'ô': 'ơ', 'ö': 'ư', 'ñ': 'đ', 'æ': 'ỉ', 'ó': 'ĩ', 'ò': 'ị', 'î': 'ỵ' };
 const isUp = (c) => c !== c.toLowerCase();
-function vniDecode(w) {
+export function vniDecode(w) {
   let out = '';
   for (const ch of w) {
     const lo = ch.toLowerCase();
@@ -340,6 +340,58 @@ export function applyBrokenMap(text, map) {
   return text;
 }
 
+
+// ===== Hình minh hoạ trong PDF =====
+// Tìm vị trí các ảnh trên trang (theo phép biến đổi của lệnh vẽ), đơn vị điểm, gốc trên-trái
+async function pageImageBoxes(page, vp) {
+  const OPS = pdfjsLib.OPS;
+  const ol = await page.getOperatorList();
+  const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+  let ctm = vp.transform.slice();
+  const stack = [];
+  const boxes = [];
+  for (let i = 0; i < ol.fnArray.length; i++) {
+    const fn = ol.fnArray[i], a = ol.argsArray[i];
+    if (fn === OPS.save) stack.push(ctm);
+    else if (fn === OPS.restore) ctm = stack.pop() || ctm;
+    else if (fn === OPS.transform) ctm = mul(ctm, a);
+    else if (fn === OPS.paintFormXObjectBegin) { stack.push(ctm); if (a && a[0]) ctm = mul(ctm, a[0]); }
+    else if (fn === OPS.paintFormXObjectEnd) ctm = stack.pop() || ctm;
+    else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject || fn === OPS.paintImageXObjectRepeat) {
+      const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [ctm[0] * x + ctm[2] * y + ctm[4], ctm[1] * x + ctm[3] * y + ctm[5]]);
+      const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+      const box = { x0: Math.max(0, Math.min(...xs)), y0: Math.max(0, Math.min(...ys)), x1: Math.min(vp.width, Math.max(...xs)), y1: Math.min(vp.height, Math.max(...ys)) };
+      const key = a && typeof a[1] === 'number' ? `${a[1]}x${a[2]}` : `inline${i}`;
+      if (box.x1 - box.x0 >= 45 && box.y1 - box.y0 >= 45) boxes.push({ ...box, key });
+    }
+  }
+  return boxes;
+}
+
+// Vẽ trang rồi cắt từng hình ra ảnh JPEG nhỏ gọn
+async function cropImages(page, boxes) {
+  const base = page.getViewport({ scale: 1 });
+  const scale = Math.min(2.2, 1700 / base.width);
+  const vp = page.getViewport({ scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  const out = [];
+  for (const b of boxes) {
+    const sx = b.x0 * scale, sy = b.y0 * scale, sw = (b.x1 - b.x0) * scale, sh = (b.y1 - b.y0) * scale;
+    const k = Math.min(1, 1000 / sw);
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+    c.getContext('2d').drawImage(canvas, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    out.push({ y: b.y0, x0: b.x0, x1: b.x1, src: c.toDataURL('image/jpeg', 0.82), w: c.width, h: c.height });
+    c.width = c.height = 0;
+  }
+  canvas.width = canvas.height = 0;
+  return out;
+}
+
 export async function pdfToBook(pdf, onProgress = () => {}) {
   const pages = [];
   let totalChars = 0;
@@ -349,7 +401,9 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
     const tc = await page.getTextContent();
     const lines = buildLines(tc.items, vp.height);
     totalChars += lines.reduce((a, l) => a + l.text.length, 0);
-    pages.push({ lines, height: vp.height, width: vp.width });
+    let imgBoxes = [];
+    try { imgBoxes = await pageImageBoxes(page, vp); } catch {}
+    pages.push({ lines, height: vp.height, width: vp.width, imgBoxes, images: [] });
     page.cleanup();
     if (i % 4 === 0 || i === pdf.numPages) onProgress(i / pdf.numPages);
   }
@@ -367,6 +421,23 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
   if (looksGarbled(sample)) return { mode: 'image', reason: 'font' };
 
   removeHeadersFooters(pages);
+
+  // Hình minh hoạ: bỏ hình trang trí lặp ở nhiều trang (viền, logo), cắt các hình còn lại
+  const keyCount = new Map();
+  for (const p of pages) for (const k of new Set(p.imgBoxes.map((b) => b.key))) keyCount.set(k, (keyCount.get(k) || 0) + 1);
+  for (let i = 0; i < pages.length; i++) {
+    const p = pages[i];
+    const chars = p.lines.reduce((a, l) => a + l.text.length, 0);
+    const boxes = p.imgBoxes.filter((b) => (keyCount.get(b.key) || 0) < 4 &&
+      // ảnh phủ gần cả trang mà trang nhiều chữ = ảnh nền → bỏ
+      !((b.x1 - b.x0) * (b.y1 - b.y0) > p.width * p.height * 0.7 && chars > 300));
+    if (!boxes.length) continue;
+    try {
+      const page = await pdf.getPage(i + 1);
+      p.images = (await cropImages(page, boxes)).sort((a, b) => a.y - b.y);
+      page.cleanup();
+    } catch {}
+  }
 
   // Thông số chung của thân bài
   const weighted = [];
@@ -413,9 +484,11 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
   let hang = null; // các dòng bị drop cap đẩy sang phải: không phải thụt đầu dòng
   // "trọng1[1]" → "trọng[1]": số chú thích nhỏ bị lặp trước [1]
   const tidy = (x) => x.replace(/(\d{1,3}) ?\[\1\]/g, '[$1]');
+  const sideImgs = [];
   let pendingNotes = []; // chú thích cuối trang chờ chèn sau đoạn văn đang dở
   const flush = () => {
     if (cur) { cur.x = tidy(cur.x); blocks.push(cur); cur = null; }
+    while (sideImgs.length) blocks.push(sideImgs.shift()); // hình nằm cạnh đoạn văn: đặt sau đoạn
     if (pendingNotes.length && notesReady) { blocks.push(...pendingNotes); pendingNotes = []; }
   };
   let notesReady = false;
@@ -446,7 +519,39 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
     p.lines = p.lines.filter((l) => !(l.size < body * 0.8 && /^\(?\[?\d{1,3}\]?\)?$/.test(l.text)));
     const g = geoms[pi] || fb[pi % 2];
     const width = Math.max(g.right - g.left, body * 10);
+    // Khoảng cách dòng riêng của trang (có trang giãn dòng rộng hơn cả sách → đừng coi mỗi dòng là một đoạn)
+    const pg = [];
+    for (let k = 1; k < p.lines.length; k++) {
+      const d = p.lines[k].y - p.lines[k - 1].y;
+      if (d > 0 && d < body * 4 && Math.abs(p.lines[k].size - body) < body * 0.2) pg.push(d);
+    }
+    const gapRef = pg.length >= 5 ? Math.max(lineGap, median(pg)) : lineGap;
+    // Lề thực của từng dòng khi có hình nằm cạnh (chữ chạy vòng quanh hình)
+    const beside = (b, line) => b.y0 <= line.y && b.y1 >= line.y - line.size;
+    const effLeft = (line) => {
+      let L = g.left;
+      for (const b of p.imgBoxes) if (beside(b, line) && b.x1 <= line.x + 2 && b.x1 > L) L = b.x1;
+      return L;
+    };
+    const effRight = (line) => {
+      let R = g.right;
+      for (const b of p.imgBoxes) if (beside(b, line) && b.x0 >= line.xEnd - 2 && b.x0 < R) R = b.x0;
+      return R;
+    };
+    const imgs = p.images.slice();
+    const putImagesAbove = (y, line) => {
+      while (imgs.length && imgs[0].y <= y) {
+        const im = imgs.shift();
+        const blk = { t: 'img', x: '', src: im.src, w: im.w, h: im.h };
+        // Hình nằm bên cạnh dòng chữ (chữ chạy quanh hình) mà đoạn văn đang dở → đặt sau đoạn, không cắt ngang câu
+        if (cur && line && (im.x1 <= line.x + 2 || im.x0 >= line.xEnd - 2)) { sideImgs.push(blk); continue; }
+        flush();
+        blocks.push(blk);
+        prevWasHeading = false;
+      }
+    };
     p.lines.forEach((line, i) => {
+      putImagesAbove(line.y - line.size, line);
       const before = i > 0 ? line.y - p.lines[i - 1].y : Infinity;
       const after = i < p.lines.length - 1 ? p.lines[i + 1].y - line.y : Infinity;
       const isolated = before > lineGap * 1.6 && after > lineGap * 1.45;
@@ -469,18 +574,18 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
           blocks.push({ t: 'h', x: line.text });
         }
         prevWasHeading = true;
-        prev = { ...line, right: g.right };
+        prev = { ...line, right: effRight(line) };
         return;
       }
 
       let startNew = !cur;
       if (cur && prev) {
-        let indent = line.x - g.left;
+        let indent = line.x - effLeft(line); // lề tính cả hình nằm bên trái dòng (chữ chạy quanh hình)
         if (hang && hang.n-- > 0 && Math.abs(line.x - hang.x) < body * 0.5) indent = 0;
         const prevShort = prev.right - prev.xEnd > body * 2.5;
         const prevFull = prev.right - prev.xEnd < body * 1.5; // dòng trước chạy kín lề phải → đoạn còn tiếp
         if ((g.verse && (!prevFull || /^[\p{Lu}“"«–-]/u.test(line.text))) || line.toc || prev.toc) startNew = true;
-        else if (i > 0 && before > lineGap * 1.45) startNew = true;
+        else if (i > 0 && before > gapRef * 1.45) startNew = true;
         else if (indent > body * 0.9 && indent < width * 0.5) startNew = true;
         else if (prevShort && (SENT_END.test(prev.text) || DIALOG_START.test(line.text))) startNew = true;
         else if (prev.right - prev.xEnd > width * 0.25 && firstWordFits(prev, line)) startNew = true;
@@ -495,8 +600,9 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
         cur.x = joinText(cur.x, line.text, isViet);
       }
       prevWasHeading = false;
-      prev = { ...line, right: g.right };
+      prev = { ...line, right: effRight(line) };
     });
+    putImagesAbove(Infinity); // hình nằm dưới dòng chữ cuối trang
     if (pageNotes.length) { pendingNotes.push(...pageNotes); notesReady = false; }
   });
   notesReady = true;

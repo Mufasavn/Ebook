@@ -17,6 +17,11 @@ Sách nhập bằng bản cũ được sửa lại khi mở, hoặc dùng “Chu
 | Trang nhiều dòng `* …` thụt vào làm sai lề | đoạn văn dính nhau | Kinh sách liệt kê | lề trái = vị trí nhỏ nhất có nhiều dòng |
 | Sách căn trái, mục lục, thơ | đoạn bị cắt / bị gộp | Lão Tử, Truyện Kiều | `firstWordFits`, nhận diện trang thơ |
 
+| Mất hình minh hoạ | Hoàng Tử Bé không có tranh | PDF, EPUB có hình | `pageImageBoxes` + `cropImages` (PDF), `epubImage` (EPUB): chèn đúng vị trí; bỏ hình trang trí lặp ≥4 trang, ảnh nền |
+| Chữ chạy quanh hình bị tách từng dòng | trang tiểu sử tác giả | Hoàng Tử Bé | `effLeft`/`effRight`: lề tính cả hình bên cạnh; hình cạnh đoạn văn đặt sau đoạn |
+| Trang giãn dòng rộng hơn cả sách | mỗi dòng thành một đoạn | Hoàng Tử Bé | `gapRef`: khoảng cách dòng riêng của trang |
+| Tên sách/tác giả trong thông tin PDF bằng phông VNI | `EXUPEÙRY` | Hoàng Tử Bé | `fixMeta` (importer.js) |
+
 Không sửa: lỗi chính tả có sẵn trong sách gốc (vd `Tíểu`), chữ Pali (ñāti, puñña, ṃ…), chữ viết tắt (QĐXB).
 
 Kiểm tra một cuốn mới: `node tools/audit-book.js sach.pdf`.

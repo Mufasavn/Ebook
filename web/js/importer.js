@@ -1,6 +1,6 @@
 // Nhập sách: PDF / EPUB / TXT → nội dung chữ chảy tự do, lưu vào máy
 import { db } from './db.js';
-import { openPdf, pdfToBook, toSections, renderPageToCanvas, normalizeVi, fixLegacy } from './pdfreflow.js';
+import { openPdf, pdfToBook, toSections, renderPageToCanvas, normalizeVi, fixLegacy, vniDecode } from './pdfreflow.js';
 import { uid, confirmBox, prefs } from './util.js';
 
 let jszipPromise;
@@ -59,6 +59,40 @@ async function imageToCover(blob) {
   } catch { return null; }
 }
 
+// Ghép đường dẫn tương đối trong EPUB ("../Images/a.jpg")
+function joinPath(dir, href) {
+  const parts = (dir + safeDecode(href.split('#')[0])).split('/');
+  const out = [];
+  for (const p of parts) { if (p === '..') out.pop(); else if (p && p !== '.') out.push(p); }
+  return out.join('/');
+}
+
+// Đọc ảnh trong EPUB → JPEG gọn (tối đa 1000px), bỏ ảnh quá nhỏ (biểu tượng trang trí)
+async function epubImage(zip, path) {
+  const f = zip.file(path);
+  if (!f) return null;
+  try {
+    const bytes = await f.async('uint8array');
+    const type = /\.png$/i.test(path) ? 'image/png' : /\.gif$/i.test(path) ? 'image/gif' : /\.webp$/i.test(path) ? 'image/webp' : /\.svg$/i.test(path) ? 'image/svg+xml' : 'image/jpeg';
+    const bmp = await createImageBitmap(new Blob([bytes], { type }));
+    if (bmp.width < 40 || bmp.height < 40) return null;
+    const k = Math.min(1, 1000 / bmp.width);
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(bmp, 0, 0, c.width, c.height);
+    return { src: c.toDataURL('image/jpeg', 0.82), w: c.width, h: c.height };
+  } catch { return null; }
+}
+
+// Tên sách / tác giả trong thông tin PDF đôi khi viết bằng phông VNI ("EXUPEÙRY" → "EXUPÉRY")
+function fixMeta(t) {
+  if (typeof t !== 'string') return t;
+  t = normalizeVi(fixLegacy(t.normalize('NFC')));
+  return t.replace(/\S*[AEIOUYaeiouy][ÙØÛÕÏùøûõï]\S*/g, (w) => vniDecode(w));
+}
+
 const textLen = (sections) => sections.reduce((a, s) => a + s.blocks.reduce((x, b) => x + b.x.length, 0), 0);
 
 // ===== EPUB =====
@@ -100,18 +134,32 @@ async function epubToBook(buf) {
       }
     };
     const BLOCK = /^(p|div|section|article|blockquote|li|ul|ol|dl|dd|dt|h[1-6]|pre|table|tr|td|figure|figcaption|header|footer|aside|nav|main|center)$/i;
+    // Hình minh hoạ: giữ đúng vị trí trong chương
+    const chapterPath = resolve(item.href);
+    const chapterDir = chapterPath.includes('/') ? chapterPath.slice(0, chapterPath.lastIndexOf('/') + 1) : '';
+    const pending = [];
+    const addImg = (el) => {
+      const href = el.getAttribute('src') || el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || el.getAttribute('xlink:href') || el.getAttribute('href');
+      if (!href || /^(https?:|data:)/i.test(href)) return;
+      const ph = { t: 'img', x: '' };
+      blocks.push(ph);
+      pending.push(epubImage(zip, joinPath(chapterDir, href)).then((d) => (d ? Object.assign(ph, d) : (ph.drop = true))));
+    };
     const walk = (el) => {
       for (const ch of el.children) {
         const tag = ch.localName.toLowerCase();
-        if (/^(script|style|head|svg|img|image)$/.test(tag)) continue;
+        if (/^(script|style|head)$/.test(tag)) continue;
+        if (/^(img|image)$/.test(tag)) { addImg(ch); continue; }
+        if (tag === 'svg') { ch.querySelectorAll('image').forEach(addImg); continue; }
         if (/^h[1-6]$/.test(tag)) { push('h', ch.textContent); continue; }
         const hasBlockChild = [...ch.children].some((c) => BLOCK.test(c.localName));
         if (hasBlockChild) walk(ch);
-        else if (BLOCK.test(tag)) push('p', ch.textContent);
-        else push('p', ch.textContent);
+        else { ch.querySelectorAll('img, image').forEach(addImg); push('p', ch.textContent); }
       }
     };
     walk(bodyEl);
+    await Promise.all(pending);
+    for (let k = blocks.length - 1; k >= 0; k--) if (blocks[k].t === 'img' && (blocks[k].drop || !blocks[k].src)) blocks.splice(k, 1);
     if (!blocks.length) continue;
     const first = blocks.find((b) => b.t === 'h');
     sections.push({ title: first ? first.x : '', blocks });
@@ -197,7 +245,7 @@ export async function importBuffer(buf, name, onProgress = () => {}, sourceUrl =
       cover = c.toDataURL('image/jpeg', 0.75);
     } catch {}
     res = {
-      title: usableTitle(info.Title), author: info.Author?.trim(), cover, mode: r.mode, reason: r.reason,
+      title: usableTitle(fixMeta(info.Title)), author: fixMeta(info.Author)?.trim(), cover, mode: r.mode, reason: r.reason,
       sections: r.mode === 'text' ? toSections(r.blocks) : [],
     };
     pdf.destroy();

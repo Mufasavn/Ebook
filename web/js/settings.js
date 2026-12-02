@@ -82,7 +82,7 @@ export async function renderSettings(view, ctx) {
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: exportBackup }, '⬇︎  Sao lưu dữ liệu ra file'),
       h('button', { class: 'row btn-plain', style: 'width:100%', onclick: () => importBackup(ctx) }, '⬆︎  Khôi phục từ file sao lưu')),
     h('p', { class: 'muted small', style: 'line-height:1.5' }, 'Sách và thống kê được lưu ngay trong iPhone, không gửi đi đâu. Nên sao lưu thỉnh thoảng (lưu vào iCloud Drive) để không mất dữ liệu nếu xoá app.'),
-    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản 2.4'),
+    h('p', { class: 'muted small', style: 'text-align:center;margin-top:24px' }, 'Đọc Sách · phiên bản 2.5'),
   ].filter(Boolean));
 }
 
@@ -135,7 +135,10 @@ function cleanContent(c) {
   if (!isObj(c) || typeof c.id !== 'string' || !ID.test(c.id) || !Array.isArray(c.sections)) return null;
   const sections = c.sections.filter(isObj).map((s) => ({
     title: str(s.title, 500), toc: !!s.toc, chapter: num(s.chapter) | 0,
-    blocks: (Array.isArray(s.blocks) ? s.blocks : []).filter((b) => isObj(b) && typeof b.x === 'string').map((b) => ({ t: b.t === 'h' ? 'h' : 'p', x: b.x.slice(0, 100000) })),
+    blocks: (Array.isArray(s.blocks) ? s.blocks : []).filter((b) => isObj(b) && typeof b.x === 'string').map((b) => (b.t === 'img'
+      ? (typeof b.src === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(b.src) && b.src.length < 8e6
+        ? { t: 'img', x: '', src: b.src, w: Math.max(1, num(b.w, 1) | 0), h: Math.max(1, num(b.h, 1) | 0) } : null)
+      : { t: b.t === 'h' ? 'h' : b.t === 'n' ? 'n' : 'p', x: b.x.slice(0, 100000) })).filter(Boolean),
   })).filter((s) => s.blocks.length);
   return sections.length ? { id: c.id, sections } : null;
 }
