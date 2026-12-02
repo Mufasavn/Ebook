@@ -472,7 +472,8 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
     return { left, right, verse };
   });
   const fallback = (parity) => {
-    const g = geoms.filter((x, i) => x && i % 2 === parity);
+    let g = geoms.filter((x, i) => x && i % 2 === parity);
+    if (!g.length) g = geoms.filter(Boolean); // không có trang cùng chẵn/lẻ (sách ngắn) → dùng lề chung của cả sách
     return g.length ? { left: median(g.map((x) => x.left)), right: median(g.map((x) => x.right)) } : { left: 0, right: pages[0].width };
   };
   const fb = [fallback(0), fallback(1)];
@@ -528,9 +529,15 @@ export async function pdfToBook(pdf, onProgress = () => {}) {
     const gapRef = pg.length >= 5 ? Math.max(lineGap, median(pg)) : lineGap;
     // Lề thực của từng dòng khi có hình nằm cạnh (chữ chạy vòng quanh hình)
     const beside = (b, line) => b.y0 <= line.y && b.y1 >= line.y - line.size;
+    // Lề của các dòng nằm cạnh mỗi hình = vị trí bắt đầu nhỏ nhất của chính các dòng đó (tính cả khoảng hở hình–chữ)
+    const sideLeft = new Map();
+    for (const b of p.imgBoxes) {
+      const xs = p.lines.filter((l) => beside(b, l) && l.x >= b.x1 - 2).map((l) => l.x);
+      if (xs.length) sideLeft.set(b, Math.min(...xs));
+    }
     const effLeft = (line) => {
       let L = g.left;
-      for (const b of p.imgBoxes) if (beside(b, line) && b.x1 <= line.x + 2 && b.x1 > L) L = b.x1;
+      for (const b of p.imgBoxes) if (beside(b, line) && b.x1 <= line.x + 2 && sideLeft.has(b)) L = Math.max(L, sideLeft.get(b));
       return L;
     };
     const effRight = (line) => {

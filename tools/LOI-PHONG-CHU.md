@@ -22,6 +22,9 @@ Sách nhập bằng bản cũ được sửa lại khi mở, hoặc dùng “Chu
 | Trang giãn dòng rộng hơn cả sách | mỗi dòng thành một đoạn | Hoàng Tử Bé | `gapRef`: khoảng cách dòng riêng của trang |
 | Tên sách/tác giả trong thông tin PDF bằng phông VNI | `EXUPEÙRY` | Hoàng Tử Bé | `fixMeta` (importer.js) |
 
+| Trang có ít dòng (trang cuối sách ngắn) bị tách từng dòng | lề = 0 | mẫu test images.pdf | lề dự phòng lấy theo cả sách khi không có trang cùng chẵn/lẻ |
+| Khoảng hở giữa hình và chữ bị tính là thụt đầu dòng | đoạn chạy quanh hình bị tách | mẫu test images.pdf | `sideLeft`: lề = vị trí bắt đầu chung của các dòng cạnh hình |
+
 Không sửa: lỗi chính tả có sẵn trong sách gốc (vd `Tíểu`), chữ Pali (ñāti, puñña, ṃ…), chữ viết tắt (QĐXB).
 
-Kiểm tra một cuốn mới: `node tools/audit-book.js sach.pdf`.
+Quy trình đầy đủ: skill `.claude/skills/sua-loi-sach/SKILL.md`. Kiểm tra một cuốn: `node tools/audit-book.js sach.pdf`; chụp màn hình: `node tools/shot-book.js sach.pdf`; hồi quy: `node tools/tests/run.js`.
