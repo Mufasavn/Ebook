@@ -50,6 +50,7 @@ App thứ hai trong kho này, chạy riêng với app Đọc Sách. Hỏi bằng
 web/nikaya/            App (HTML/CSS/JS thuần)
   js/engine.js         Phân tích câu hỏi, tìm và xếp hạng đoạn kinh
   js/topics.js         Bảng chủ đề, từ khoá, bài kinh tiêu biểu
+  js/glossary.js       Giải nghĩa từ khó (chú thích của app)
   js/ai.js             Gọi Gemini và kiểm tra dẫn nguồn
   data/                Lời kinh
 tools/nikaya/

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { load } from './load.mjs';
 import { cite } from '../../web/nikaya/js/engine.js';
 import { TOPICS, CRISIS, POINT } from '../../web/nikaya/js/topics.js';
+import { GLOSSARY } from '../../web/nikaya/js/glossary.js';
 import { verify } from '../../web/nikaya/js/ai.js';
 
 const e = await load();
@@ -24,6 +25,19 @@ const kn = (k) => e.suttas.filter((s) => new RegExp(`^${k}\\d`).test(s.u));
 for (const [k, n] of [['dhp', 26], ['ud', 80], ['it', 112], ['snp', 72], ['thig', 73], ['ja', 120]]) assert.equal(kn(k).length, n, k);
 assert.equal(new Set(e.suttas.map((s) => s.u)).size, e.suttas.length, 'mã bài bị trùng');
 assert.equal(kn('thag').filter((s) => s.t.includes('Uruvelà Kassapa')).length, 1);
+
+// Giải nghĩa: mỗi cách viết phải có trong kinh, không trùng mục, cụm dài thắng cụm ngắn
+const seen = new Map();
+for (const [names, text, pali] of GLOSSARY) {
+  assert(text && pali, names);
+  for (const n of names.replace('*', '').split('|')) {
+    assert(has(n), `giải nghĩa: "${n}" không có trong kinh`);
+    const k = e.compile(n, false).join(); assert(!seen.has(k), `giải nghĩa trùng: ${n} / ${seen.get(k)}`); seen.set(k, n);
+  }
+}
+const gl = (t) => e.gloss(t).map(([a, b]) => t.slice(a, b));
+assert.deepEqual(gl('sống không phóng dật, như lý tác ý'), ['không phóng dật', 'như lý tác ý']);
+assert.equal(e.glossFor('trao hoi la gi').length, 1);
 
 // Câu hỏi thật → bài kinh phải nằm trong 5 kết quả đầu
 const cases = {

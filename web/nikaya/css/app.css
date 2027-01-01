@@ -117,3 +117,24 @@ ol.steps { padding-left: 22px; margin: 8px 0 12px; } ol.steps li { margin: 4px 0
 #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 84px); transform: translate(-50%, 12px); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 12px; opacity: 0; pointer-events: none; transition: .2s; z-index: 9; max-width: 88vw; text-align: center; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Từ khó, ghi chú */
+.g { text-decoration: underline dotted var(--leaf); text-decoration-thickness: 1.5px; text-underline-offset: 5px; cursor: pointer; }
+.mynote { font: 16px/1.5 -apple-system, system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; background: var(--leaf-bg); border-radius: 12px; padding: 10px 14px; margin: 4px 0 14px; white-space: pre-line; overflow-wrap: anywhere; }
+.mynote b { display: block; font-size: 13px; color: var(--leaf); }
+.reader [data-p] { cursor: pointer; }
+.reader .mine { box-shadow: -12px 0 0 var(--bg), -15px 0 0 var(--leaf); }
+.reader .pick { background: var(--leaf-bg); border-radius: 8px; box-shadow: 0 0 0 7px var(--leaf-bg); }
+#pick { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 14px); display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); padding: 2px 6px; max-width: calc(100vw - 20px); }
+#pick[hidden] { display: none; }
+#pick button { min-height: 50px; min-width: 44px; padding: 0 11px; color: var(--leaf); font-weight: 600; white-space: nowrap; }
+#sheet { width: 100%; max-width: 640px; margin: auto auto 0; border: 0; border-radius: 20px 20px 0 0; background: var(--card); color: var(--ink); padding: 20px 20px calc(env(safe-area-inset-bottom) + 20px); max-height: 85dvh; overflow: auto; }
+#sheet::backdrop { background: rgb(0 0 0 / .4); }
+#sheet h2 { margin: 0 0 6px; font-size: 21px; }
+#sheet .mean { font-size: 18px; margin: 0 0 10px; }
+#sheet textarea { width: 100%; font-size: 17px; line-height: 1.5; border: 1.5px solid var(--line); border-radius: 12px; background: var(--bg); padding: 12px; resize: vertical; }
+#sheet .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+#find { width: 100%; min-height: 48px; font-size: 17px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); padding: 0 14px; margin: 14px 0 4px; }
+.dict > div { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.dict dt { font-weight: 600; } .dict dt i { font-weight: 400; color: var(--soft); font-size: 14px; }
+.dict dd { margin: 2px 0 0; }

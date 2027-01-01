@@ -3,6 +3,7 @@
 //   2. Phân tích câu hỏi: ý định, chủ đề, từ khoá → danh sách cụm từ cần tìm trong kinh.
 //   3. Quét toàn bộ kinh một lượt, chấm điểm từng đoạn, gộp đoạn trùng lặp.
 import { TOPICS, CRISIS, POINT } from './topics.js';
+import { GLOSSARY } from './glossary.js';
 
 export const BOOKS = {
   dn: { name: 'Trường Bộ', abbr: 'Trường Bộ', code: 'DN' },
@@ -431,15 +432,54 @@ export class Engine {
     }) || null;
   }
 
-  /** Vị trí chữ cần tô trong một chuỗi: [[đầu, cuối], …] */
-  marks(text, terms) {
+  // ── Giải nghĩa từ khó ──
+  glossIndex() {
+    if (this.gidx) return this.gidx;
+    this.gidx = new Map();
+    GLOSSARY.forEach(([names], g) => names.replace('*', '').split('|').forEach((n) => {
+      const ids = this.compile(n, false);
+      if (!ids) return;
+      if (!this.gidx.has(ids[0])) this.gidx.set(ids[0], []);
+      this.gidx.get(ids[0]).push({ ids, g });
+    }));
+    for (const l of this.gidx.values()) l.sort((a, b) => b.ids.length - a.ids.length);
+    return this.gidx;
+  }
+
+  /** Từ khó trong một chuỗi, cụm dài được ưu tiên: [[đầu, cuối, số mục], …] */
+  gloss(text) {
+    const idx = this.glossIndex(), { ids, pos } = this.locate(text), out = [];
+    for (let i = 0; i < ids.length; i++) {
+      const hit = idx.get(ids[i])?.find((t) => t.ids.every((id, j) => ids[i + j] === id));
+      if (!hit) continue;
+      out.push([pos[i][0], pos[i + hit.ids.length - 1][1], hit.g]);
+      i += hit.ids.length - 1;
+    }
+    return out;
+  }
+
+  /** Từ khó có trong câu hỏi (gõ không dấu cũng nhận nếu đúng trọn câu) */
+  glossFor(question) {
+    const found = [...new Set(this.gloss(question).map((x) => x[2]))];
+    if (found.length || hasMarks(question)) return found;
+    const q = words(question).map(plainWord).join(' ').replace(/ (la gi|nghia la gi)$/, '');
+    const g = GLOSSARY.findIndex(([n]) => n.replace('*', '').split('|').some((x) => words(x).map(plainWord).join(' ') === q));
+    return g < 0 ? [] : [g];
+  }
+
+  locate(text) {
     const ids = [], pos = [];
     for (const m of text.matchAll(WORD)) {
       const w = m[0].normalize('NFC').toLowerCase();
       ids.push(this.raw.get(w) ?? this.vocab.get(normWord(w)) ?? -1);
       pos.push([m.index, m.index + m[0].length]);
     }
-    const out = [];
+    return { ids, pos };
+  }
+
+  /** Vị trí chữ cần tô trong một chuỗi: [[đầu, cuối], …] */
+  marks(text, terms) {
+    const { ids, pos } = this.locate(text), out = [];
     for (const t of terms) {
       if (t.ids.length === 1 && t.w < 0.3) continue;
       for (let i = 0; i + t.ids.length <= ids.length; i++) {
