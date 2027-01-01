@@ -1,0 +1,489 @@
+// Bộ máy tra cứu: chạy hoàn toàn trên máy, không cần mạng.
+//   1. Cắt kinh thành đoạn ngắn (~60–150 chữ), đánh số từng chữ.
+//   2. Phân tích câu hỏi: ý định, chủ đề, từ khoá → danh sách cụm từ cần tìm trong kinh.
+//   3. Quét toàn bộ kinh một lượt, chấm điểm từng đoạn, gộp đoạn trùng lặp.
+import { TOPICS, CRISIS, POINT } from './topics.js';
+
+export const BOOKS = {
+  dn: { name: 'Trường Bộ', abbr: 'Trường Bộ', code: 'DN' },
+  mn: { name: 'Trung Bộ', abbr: 'Trung Bộ', code: 'MN' },
+  sn: { name: 'Tương Ưng Bộ', abbr: 'Tương Ưng', code: 'SN' },
+  an: { name: 'Tăng Chi Bộ', abbr: 'Tăng Chi', code: 'AN' },
+  kn: { name: 'Tiểu Bộ', abbr: 'Tiểu Bộ', code: 'KN' },
+};
+
+// ── Chuẩn hoá chữ ──
+// Cùng một chữ nhưng Bắc – Nam viết khác: kinh dùng "sanh, chánh, tánh, phước", người hỏi hay viết "sinh, chính, tính, phúc"
+const SAME = { binh5: 'bênh5', sinh: 'sanh', chinh2: 'chanh2', tinh2: 'tanh2', phuc2: 'phươc2', ti1: 'ti4', khưu: 'kheo', huê5: 'tuê5', chơn: 'chân' };
+const SAME_PLAIN = { binh: 'benh', sinh: 'sanh', chinh: 'chanh', phuc: 'phuoc', khuu: 'kheo', hue: 'tue', chon: 'chan' };
+const TONES = { '\u0300': '1', '\u0301': '2', '\u0303': '3', '\u0309': '4', '\u0323': '5' };
+/** Dấu thanh đưa về cuối chữ (hoà = hòa, thuỵ = thụy), i/y cuối âm tiết coi như một (lí = lý). */
+export function normWord(w) {
+  let tone = '', base = '';
+  for (const ch of w.toLowerCase().normalize('NFD')) {
+    if (TONES[ch]) { if (!/[bcdđghklmnpqrstvx]$/.test(base)) tone = TONES[ch]; } else if (ch !== '\u0304' && ch !== '\u0307') base += ch;
+  }
+  base = base.normalize('NFC');
+  if (/^[bcdđghklmnpqrstvx]+y$/.test(base)) base = base.slice(0, -1) + 'i';
+  return SAME[base + tone] || base + tone;
+}
+export const plainWord = (w) => {
+  const p = w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+  const r = /^[bcdghklmnpqrstvx]+y$/.test(p) ? p.slice(0, -1) + 'i' : p;
+  return SAME_PLAIN[r] || r;
+};
+const WORD = /[\p{L}\p{M}\p{N}]+/gu;
+const words = (s) => s.normalize('NFC').match(WORD) || [];
+const hasMarks = (s) => /[\u0300-\u036fđ]/i.test(s.normalize('NFD').replace(/Đ/g, 'đ'));
+
+// Chữ chức năng, không mang nội dung khi tìm
+const STOP = new Set(`ai à ạ anh bà bạn bao bằng bị biết bởi các cách cái cần cho chỉ chị chúng có con còn của cũng cứ dạy đã đang đây đấy để đến đều đi điều đó đối được đức em gì giải giáo giúp giùm hãy hay hỏi hơn khi kinh không là làm lại lắm lên lúc lý mà mấy mình mỗi một muốn nào này nên nếu ngài ngay ngài nghĩa người như nhưng những nhiều nói ở ông phải phật pháp qua quá ra rằng rất rồi sao sẽ sự ta tại thật thấy thế theo thì thích thích tìm tôi trả trên trong trước từ từng tới và vào vậy về vẫn vì việc với xin xem đạo lời thường gặp hiện nay luôn bài đoạn câu nhờ chút tụi cháu dùng khiến đâu thời khác đúng sai mới vừa bỏ hết chưa đừng bớt ơi vậy hả nhé nha nhau xử`.split(/\s+/).map(normWord));
+const STOP_PLAIN = new Set([...STOP].map((w) => plainWord(w.replace(/\d$/, ''))));
+
+const INTENTS = [
+  { id: 'why', n: 'nguyên nhân', q: 'tại sao|vì sao|sao lại|nguyên nhân|do đâu|lý do|vì đâu', k: 'do nhân gì|do duyên gì|vì sao|nhân gì, duyên gì' },
+  { id: 'how', n: 'cách thực hành', q: 'làm sao|làm thế nào|như thế nào để|cách nào|phải làm gì|nên làm gì|làm gì để|làm cách nào|cách để|phương pháp|cách|để bớt|để hết|vượt qua|đối trị|khắc phục|chế ngự|diệt trừ|thoát khỏi|bỏ được|giữ được|giảm', k: 'cần phải|đoạn tận|trừ khử|diệt trừ|tu tập như vậy|cần phải thực hành|vị ấy tu tập|đoạn trừ|vượt qua' },
+  { id: 'what', n: 'ý nghĩa', q: 'là gì|nghĩa là|thế nào là|như thế nào là|định nghĩa|khái niệm|ý nghĩa|hiểu thế nào', k: '' },
+  { id: 'fruit', n: 'kết quả, lợi ích', q: 'lợi ích|được gì|quả báo|hậu quả|có lợi gì|ích lợi|kết quả|có ích', k: 'quả lớn|lợi ích lớn|được chờ đợi|đưa đến địa ngục|sanh lên thiện thú|nguy hiểm' },
+];
+
+// ── Lập chỉ mục ──
+const yieldNow = () => new Promise((r) => setTimeout(r));
+
+export class Engine {
+  constructor() {
+    this.suttas = []; this.byId = new Map(); this.passages = [];
+    this.vocab = new Map(); this.raw = new Map(); this.plain = []; this.plainVocab = new Map();
+  }
+
+  tokenId(w) {
+    let id = this.raw.get(w);
+    if (id !== undefined) return id;
+    const n = normWord(w);
+    id = this.vocab.get(n);
+    if (id === undefined) {
+      id = this.vocab.size; this.vocab.set(n, id);
+      const p = plainWord(w);
+      let pid = this.plainVocab.get(p);
+      if (pid === undefined) { pid = this.plainVocab.size; this.plainVocab.set(p, pid); }
+      this.plain.push(pid);
+    }
+    this.raw.set(w, id);
+    return id;
+  }
+
+  /** books: [{id, suttas:[{u,t,c,v,p}]}] */
+  async build(books, onProgress) {
+    const tok = [], starts = [], ttok = [], tstarts = [];
+    const total = books.reduce((n, b) => n + b.suttas.length, 0);
+    let last = Date.now();
+    for (const b of books) {
+      for (const s of b.suttas) {
+        const si = this.suttas.length;
+        s.b = b.id; s.i = si;
+        this.suttas.push(s); this.byId.set(s.u, s);
+        tstarts.push(ttok.length);
+        for (const w of words(s.t)) ttok.push(this.tokenId(w.toLowerCase()));
+        for (const ps of cutPassages(s)) {
+          starts.push(tok.length);
+          for (const w of words(ps.text)) tok.push(this.tokenId(w.toLowerCase()));
+          this.passages.push({ s: si, a: ps.a, b: ps.b, ca: ps.ca, cb: ps.cb });
+        }
+        if (Date.now() - last > 60) { onProgress?.(this.suttas.length / total); await yieldNow(); last = Date.now(); }
+      }
+    }
+    starts.push(tok.length); tstarts.push(ttok.length);
+    this.tok = Uint16Array.from(tok); this.starts = Uint32Array.from(starts);
+    this.ttok = Uint16Array.from(ttok); this.tstarts = Uint32Array.from(tstarts);
+    if (this.vocab.size > 65535) { this.tok = Uint32Array.from(tok); this.ttok = Uint32Array.from(ttok); }
+    this.avg = tok.length / this.passages.length;
+    return this;
+  }
+
+  passageText(pi) {
+    const p = this.passages[pi], s = this.suttas[p.s];
+    if (p.a === p.b) return [s.p[p.a].slice(p.ca, p.cb)];
+    return s.p.slice(p.a, p.b + 1);
+  }
+
+  // ── Phân tích câu hỏi ──
+  analyze(question) {
+    const q = question.trim().slice(0, 500);
+    const list = words(q);
+    const plain = !hasMarks(q);
+    const fold = plain ? plainWord : normWord;
+    const toks = list.map(fold);
+    const used = new Array(toks.length).fill(false);
+    const key = (s) => words(s).map(fold);
+    const findAt = (ph, free) => {
+      const out = [];
+      for (let i = 0; i + ph.length <= toks.length; i++) {
+        if (ph.every((w, j) => w === toks[i + j] && !(free && used[i + j]))) out.push(i);
+      }
+      return out;
+    };
+    const claim = (i, n) => { for (let j = i; j < i + n; j++) used[j] = true; };
+
+    const crisis = CRISIS.q.some((t) => findAt(key(t)).length);
+
+    const intents = [];
+    for (const it of INTENTS) {
+      for (const t of it.q.split('|')) {
+        const k = key(t);
+        if (findAt(k).length) { if (!intents.includes(it)) intents.push(it); }
+      }
+    }
+
+    // Chủ đề: cụm dài khớp trước, chữ đã thuộc một cụm thì không khớp lại cho cụm ngắn hơn
+    const cand = [];
+    for (const t of TOPICS) for (const g of t.q) { const k = key(g); cand.push([k.length, k, t, g]); }
+    cand.sort((a, b) => b[0] - a[0]);
+    const topics = new Map();
+    let level = Infinity, pending = [];
+    const settle = () => { pending.forEach(([i, n]) => claim(i, n)); pending = []; };
+    for (const [n, k, t, g] of cand) {
+      if (n !== level) { settle(); level = n; }
+      // không dấu: chữ đơn quá mơ hồ ("gian" = giận/gian/giàn) nên chỉ nhận khi câu hỏi rất ngắn
+      if (plain && n === 1 && toks.length > 3) continue;
+      for (const i of findAt(k, true)) {
+        pending.push([i, n]);
+        if (!topics.has(t)) topics.set(t, { at: i, said: [] });
+        topics.get(t).said.push(g);
+      }
+    }
+    settle();
+
+    // Chữ còn lại: tìm đúng như người hỏi viết
+    const stop = plain ? STOP_PLAIN : STOP;
+    for (const it of intents) for (const t of it.q.split('|')) { const k = key(t); findAt(k, true).forEach((i) => claim(i, k.length)); }
+    const runs = [];
+    let run = [];
+    toks.forEach((w, i) => {
+      if (used[i] || stop.has(w)) { if (run.length) runs.push(run); run = []; } else run.push(i);
+    });
+    if (run.length) runs.push(run);
+
+    return {
+      q, plain, crisis, intents,
+      topics: [...topics].map(([t, m]) => ({ t, ...m })).sort((a, b) => a.at - b.at),
+      runs: runs.map((r) => r.map((i) => list[i])),
+      words: list,
+    };
+  }
+
+  // Cụm từ → dãy mã chữ. Trả về null nếu có chữ không xuất hiện trong kinh.
+  compile(text, plain) {
+    const ids = [];
+    for (const w of words(text)) {
+      const id = plain ? this.plainVocab.get(plainWord(w)) : this.vocab.get(normWord(w));
+      if (id === undefined) return null;
+      ids.push(id);
+    }
+    return ids.length ? ids : null;
+  }
+
+  /** Quét một dòng chữ, trả về Map(cụm → Map(đoạn → số lần)) */
+  scan(stream, starts, phrases) {
+    const hits = phrases.map(() => new Map());
+    for (const mode of [false, true]) {
+      const set = phrases.map((p, i) => [p, i]).filter(([p]) => p.plain === mode);
+      if (!set.length) continue;
+      const first = new Map();
+      for (const [p, i] of set) { if (!first.has(p.ids[0])) first.set(p.ids[0], []); first.get(p.ids[0]).push([p.ids, i]); }
+      const flag = new Uint8Array((mode ? this.plainVocab : this.vocab).size);
+      for (const id of first.keys()) flag[id] = 1;
+      const map = this.plain;
+      let seg = 0;
+      for (let i = 0; i < stream.length; i++) {
+        while (i >= starts[seg + 1]) seg++;
+        const id = mode ? map[stream[i]] : stream[i];
+        if (!flag[id]) continue;
+        const end = starts[seg + 1];
+        for (const [ids, pi] of first.get(id)) {
+          if (i + ids.length > end) continue;
+          let ok = true;
+          for (let j = 1; j < ids.length; j++) if ((mode ? map[stream[i + j]] : stream[i + j]) !== ids[j]) { ok = false; break; }
+          if (ok) { const m = hits[pi]; m.set(seg, (m.get(seg) || 0) + 1); }
+        }
+      }
+    }
+    return hits;
+  }
+
+  // ── Tìm ──
+  /** opts: {book, extra: [cụm từ do AI gợi ý]} */
+  search(question, opts = {}) {
+    const a = this.analyze(question);
+    const ref = this.byRef(question);
+    if (ref) return { ref, analysis: a, results: [], titles: [ref], groups: [], missing: [], terms: [], weak: false, exact: null, suttaCount: 1, crisis: false };
+    const phrases = [];
+    const add = (group, text, w, plain = false) => {
+      const ids = this.compile(text, plain);
+      if (!ids || phrases.some((p) => p.group === group && p.plain === plain && p.ids.join() === ids.join())) return;
+      phrases.push({ group, text, w, plain, ids });
+    };
+    const groups = [];
+    const curated = [];
+
+    if (a.crisis) {
+      groups.push({ n: 'Nâng đỡ khi khổ đau', w: 1 });
+      CRISIS.k.forEach((k) => add(0, k, 1));
+      curated.push(...CRISIS.s.map((s, i) => [0, s, i]));
+    } else {
+      for (const { t, said } of a.topics) {
+        const g = groups.push({ n: t.n, w: 1, topic: t }) - 1;
+        t.k.forEach((k, i) => add(g, k, i < 4 ? 1 : 0.8));
+        said.forEach((x) => add(g, x, words(x).length > 1 ? 0.7 : 0.3));
+        t.s.forEach((s, i) => curated.push([g, s, i]));
+      }
+      const pl = a.plain;
+      for (const r of a.runs) {
+        const g = groups.push({ n: r.join(' '), w: groups.some((x) => x.topic) ? 0.5 : 1, literal: true }) - 1;
+        if (r.length > 1 && r.length <= 5) add(g, r.join(' '), 1.3, pl);
+        for (let i = 0; i + 1 < r.length; i++) add(g, r[i] + ' ' + r[i + 1], 1, pl);
+        for (const w of r) add(g, w, r.length === 1 ? 1 : 0.25, pl);
+      }
+      if (opts.extra?.length) {
+        const g = groups.push({ n: 'AI gợi ý', w: 1, ai: true }) - 1;
+        opts.extra.forEach((x) => add(g, x, 1));
+      }
+      // Hỏi toàn chữ thông thường ("người là gì"): vẫn tìm nguyên câu
+      if (!groups.length && a.words.length) {
+        const g = groups.push({ n: a.words.join(' '), w: 1, literal: true }) - 1;
+        if (a.words.length <= 8) add(g, a.words.join(' '), 1.3, pl);
+        for (let i = 0; i + 1 < a.words.length; i++) add(g, a.words[i] + ' ' + a.words[i + 1], 0.6, pl);
+        if (a.words.length === 1) add(g, a.words[0], 1, pl);
+      }
+    }
+
+    // Hỏi "là gì": ưu tiên đoạn định nghĩa
+    if (!a.crisis && a.intents.some((i) => i.id === 'what')) {
+      groups.forEach((g, gi) => {
+        const names = g.topic ? a.topics.find((x) => x.t === g.topic).said.concat(g.topic.k.slice(0, 2)) : [g.n];
+        for (const n of names) for (const f of ['thế nào là ', 'và thế nào là ', 'như thế nào là ', 'đây gọi là ', 'được gọi là ']) add(gi, f + n, 1.5, false);
+      });
+    }
+
+    const P = this.passages.length;
+    const score = new Float32Array(P), cover = new Float32Array(P);
+    const hits = this.scan(this.tok, this.starts, phrases);
+    const thits = this.scan(this.ttok, this.tstarts, phrases);
+    const gw = groups.map((g, gi) => (phrases.some((p, i) => p.group === gi && hits[i].size) ? g.w : 0));
+    const sumW = gw.reduce((x, y) => x + y, 0) || 1;
+    const idf = phrases.map((_, i) => Math.log(1 + (P - hits[i].size + 0.5) / (hits[i].size + 0.5)));
+    groups.forEach((g, gi) => {
+      if (!gw[gi]) return;
+      const part = new Map();
+      phrases.forEach((p, i) => {
+        if (p.group !== gi) return;
+        // tiêu đề bài có từ cần tìm
+        if (p.ids.length > 1 || p.w >= 0.7) for (const si of thits[i].keys()) {
+          const r = this.rangeOf(si);
+          for (let x = r[0]; x < r[1]; x++) if (hits[i].has(x)) part.set(x, (part.get(x) || 0) + p.w * idf[i] * 0.6);
+        }
+        for (const [x, tf] of hits[i]) {
+          const len = this.starts[x + 1] - this.starts[x];
+          const norm = 0.5 + 0.5 * len / this.avg;
+          part.set(x, (part.get(x) || 0) + p.w * idf[i] * (tf * 2) / (tf + 1.2 * norm));
+        }
+      });
+      for (const [x, v] of part) { score[x] += v * g.w; cover[x] += gw[gi]; }
+    });
+
+    // Ý định: cộng nhẹ cho đoạn nói về nguyên nhân / cách làm / kết quả
+    const ik = a.intents.flatMap((i) => i.k.split('|')).filter(Boolean).map((t) => ({ ids: this.compile(t, false), plain: false })).filter((p) => p.ids);
+    const boost = new Uint8Array(P);
+    if (ik.length) this.scan(this.tok, this.starts, ik).forEach((m) => { for (const x of m.keys()) boost[x] = 1; });
+
+    let max = 0;
+    for (let x = 0; x < P; x++) {
+      if (!score[x]) continue;
+      const len = this.starts[x + 1] - this.starts[x];
+      score[x] *= Math.pow(cover[x] / sumW, 0.8) * (boost[x] ? 1.15 : 1) * (len < 25 ? 0.6 : 1);
+      if (score[x] > max) max = score[x];
+    }
+
+    // Bài tiêu biểu của chủ đề: nâng đoạn khớp nhất trong bài đó
+    const nTopic = groups.filter((g) => g.topic).length || 1;
+    const why = new Map();
+    for (const [gi, ref, rank] of curated) {
+      const [u, anchor] = ref.split('~');
+      const s = this.byId.get(u);
+      if (!s) continue;
+      const [r0, r1] = this.rangeOf(s.i);
+      const own = new Set();
+      phrases.forEach((p, i) => { if (p.group === gi && p.w >= 0.7) for (const x of hits[i].keys()) own.add(x); });
+      let best = -1, bv = -1;
+      const local = (text) => {
+        const ids = text && this.compile(text, false);
+        return ids ? this.scan(this.tok.subarray(this.starts[r0], this.starts[r1]), this.starts.slice(r0, r1 + 1).map((v) => v - this.starts[r0]), [{ ids, plain: false }])[0] : null;
+      };
+      let inA = local(anchor);
+      // bài không chứa từ khoá của chủ đề (hoặc chỉ khớp ở mảnh quá ngắn): lấy đoạn cốt lõi
+      if (!inA) {
+        let strong = false;
+        for (let x = r0; x < r1; x++) if (own.has(x) && this.starts[x + 1] - this.starts[x] >= 20) strong = true;
+        if (!strong || (a.crisis && POINT[u])) inA = local(POINT[u]);
+      }
+      for (let x = r0; x < r1; x++) {
+        const v = score[x] + (inA?.has(x - r0) ? 1000 + inA.get(x - r0) : 0);
+        if (v > bv) { bv = v; best = x; }
+      }
+      if (best < 0) continue;
+      score[best] += (max || 1) * (rank ? 0.95 - rank * 0.08 : 1.2) / Math.pow(nTopic, 0.35);
+      why.set(best, groups[gi].n);
+    }
+
+    let order = [];
+    for (let x = 0; x < P; x++) if (score[x] > 0 && (!opts.book || this.suttas[this.passages[x].s].b === opts.book)) order.push(x);
+    const suttaCount = new Set(order.map((x) => this.passages[x].s)).size;
+    if (a.crisis) order = order.filter((x) => why.has(x));
+    order.sort((x, y) => score[y] - score[x]);
+
+    // Mỗi bài lấy một đoạn; đoạn gần như trùng lời thì gộp vào "bài tương tự"
+    const out = [], seen = new Map(), limit = opts.limit || 30;
+    for (const x of order) {
+      if (out.length >= limit) break;
+      const si = this.passages[x].s;
+      if (seen.has(si)) { const r = seen.get(si); if (r.pi !== undefined && r.more.length < 4) r.more.push(x); continue; }
+      const bag = this.bag(x);
+      const twin = out.find((r) => similar(r.bag, bag) > 0.62);
+      if (twin) { twin.like.push(this.suttas[si].u); seen.set(si, {}); continue; }
+      const r = { pi: x, sutta: this.suttas[si], score: score[x], cover: cover[x] / sumW, bag, like: [], more: [], key: why.get(x) || '' };
+      seen.set(si, r); out.push(r);
+    }
+    for (const r of out) delete r.bag;
+
+    const literal = a.runs.length === 1 && !a.intents.length && a.words.length <= 5 || (a.words.length <= 4 && !a.intents.length);
+    let exact = null;
+    if (literal && !a.crisis) {
+      const ids = this.compile(a.q, a.plain);
+      if (ids) {
+        const m = this.scan(this.tok, this.starts, [{ ids, plain: a.plain }])[0];
+        const ss = new Set(); let n = 0;
+        for (const [x, c] of m) { ss.add(this.passages[x].s); n += c; }
+        if (n) exact = { suttas: ss.size, times: n };
+      }
+    }
+    const weak = !a.crisis && (!out.length || (!groups.some((g) => g.topic || g.ai) && !exact && (out[0].cover < 0.6 || max < 6)));
+    return {
+      analysis: a, results: out, weak, exact, suttaCount,
+      groups: groups.filter((g, i) => gw[i]), missing: groups.filter((g, i) => !gw[i]).map((g) => g.n),
+      terms: phrases.filter((p, i) => hits[i].size), titles: a.crisis ? [] : this.byTitle(a),
+      crisis: a.crisis,
+    };
+  }
+
+  rangeOf(si) {
+    if (!this.range) {
+      this.range = this.suttas.map(() => [Infinity, 0]);
+      this.passages.forEach((p, x) => { const r = this.range[p.s]; if (x < r[0]) r[0] = x; r[1] = x + 1; });
+      this.range.forEach((r) => { if (r[0] === Infinity) r[0] = r[1] = 0; });
+    }
+    return this.range[si];
+  }
+
+  bag(x) { return new Set(this.tok.subarray(this.starts[x], this.starts[x + 1])); }
+
+  /** Bài kinh có tên khớp, hoặc số hiệu: "mn 10", "trung bộ 10", "tương ưng 56.11" */
+  byTitle(a) {
+    const q = a.words.map(a.plain ? plainWord : normWord);
+    while (q.length && ['bai', 'bai1', 'kinh'].includes(q[0])) q.shift();
+    if (!q.length || q.length > 8 || (q.length === 1 && q[0].length < 4)) return [];
+    const out = [];
+    for (const s of this.suttas) {
+      const t = words(s.t).map(a.plain ? plainWord : normWord);
+      for (let i = 0; i + q.length <= t.length; i++) {
+        if (q.every((w, j) => w === t[i + j])) { out.push([t.length, s]); break; }
+      }
+    }
+    return out.sort((x, y) => x[0] - y[0]).slice(0, 4).map((x) => x[1]);
+  }
+
+  byRef(q) {
+    const s = plainWord(q).replace(/[^a-z0-9.\- ]/g, ' ').replace(/\s+/g, ' ').trim();
+    const m = s.match(/^(?:kinh )?(dn|mn|sn|an|kp|snp|truong|trung|tuong ung|tang chi)(?: bo)?(?: kinh)?(?: so)? ?(\d+)(?:[. ](\d+))?$/);
+    if (!m) return null;
+    const b = { truong: 'dn', trung: 'mn', 'tuong ung': 'sn', 'tang chi': 'an' }[m[1]] || m[1];
+    if (!m[3]) return this.byId.get(b + m[2]) || null;
+    const head = `${b}${m[2]}.`, n = +m[3];
+    return this.byId.get(head + n) || this.suttas.find((x) => {
+      if (!x.u.startsWith(head)) return false;
+      const [lo, hi] = x.u.slice(head.length).split('-').map(Number);
+      return hi && n >= lo && n <= hi;
+    }) || null;
+  }
+
+  /** Vị trí chữ cần tô trong một chuỗi: [[đầu, cuối], …] */
+  marks(text, terms) {
+    const ids = [], pos = [];
+    for (const m of text.matchAll(WORD)) {
+      const w = m[0].normalize('NFC').toLowerCase();
+      ids.push(this.raw.get(w) ?? this.vocab.get(normWord(w)) ?? -1);
+      pos.push([m.index, m.index + m[0].length]);
+    }
+    const out = [];
+    for (const t of terms) {
+      if (t.ids.length === 1 && t.w < 0.3) continue;
+      for (let i = 0; i + t.ids.length <= ids.length; i++) {
+        if (t.ids.every((id, j) => (t.plain ? this.plain[ids[i + j]] : ids[i + j]) === id)) out.push([pos[i][0], pos[i + t.ids.length - 1][1]]);
+      }
+    }
+    out.sort((x, y) => x[0] - y[0] || y[1] - x[1]);
+    const merged = [];
+    for (const r of out) {
+      const l = merged[merged.length - 1];
+      if (l && r[0] <= l[1]) l[1] = Math.max(l[1], r[1]); else merged.push([...r]);
+    }
+    return merged;
+  }
+}
+
+function similar(a, b) {
+  const [s, l] = a.size < b.size ? [a, b] : [b, a];
+  let n = 0;
+  for (const x of s) if (l.has(x)) n++;
+  return n / (a.size + b.size - n);
+}
+
+/** Gộp đoạn ngắn, cắt đoạn quá dài ở cuối câu. ca/cb: vị trí chữ khi đoạn bị cắt. */
+function cutPassages(s) {
+  const out = [];
+  let cur = null;
+  const push = () => { if (cur) { out.push(cur); cur = null; } };
+  const count = (t) => t.split(/\s+/).length;
+  s.p.forEach((t, i) => {
+    const n = count(t);
+    if (t.startsWith('# ')) { push(); cur = { a: i, b: i, ca: 0, cb: t.length, text: t, n }; return; }
+    if (n > 170) {
+      // tiêu đề nhỏ đứng ngay trước thì để riêng, không dính vào mảnh bị cắt
+      push();
+      let from = 0;
+      const cuts = [];
+      for (const m of t.matchAll(/[.!?;:…][”’)]*\s+|\n/g)) {
+        const at = m.index + m[0].length;
+        if (count(t.slice(from, at)) >= 110 && count(t.slice(at)) >= 40) { cuts.push(at); from = at; }
+      }
+      let p = 0;
+      for (const c of [...cuts, t.length]) { out.push({ a: i, b: i, ca: p, cb: c, text: t.slice(p, c) }); p = c; }
+      return;
+    }
+    if (cur && cur.n + n > 130) push();
+    if (!cur) cur = { a: i, b: i, ca: 0, cb: t.length, text: t, n };
+    else { cur.b = i; cur.text += '\n' + t; cur.n += n; }
+  });
+  push();
+  return out;
+}
+
+/** Dẫn nguồn đầy đủ */
+export function cite(s) {
+  const b = BOOKS[s.b];
+  const no = s.u.replace(/^[a-z]+/, '');
+  const where = s.b === 'dn' || s.b === 'mn' ? `${b.name} Kinh, bài số ${no}`
+    : s.b === 'kn' ? `${b.name}, ${s.c}, ${no}`
+      : `${b.name} Kinh, ${s.c}${s.v ? ', ' + s.v.replace(/^([IVXLC]+)[.:]\s*/, '$1. ') : ''}, kinh ${no}`;
+  return `${title(s)} – ${where}`;
+}
+export const title = (s) => (/^[\d.–-]+$/.test(s.t) ? `Kinh số ${s.t}` : s.t.replace(/\.$/, ''));
+export const code = (s) => s.u.replace(/^([a-z]+)(.*)$/, (_, p, n) => `${p === 'snp' ? 'Snp' : p === 'kp' ? 'Kp' : p.toUpperCase()} ${n}`);

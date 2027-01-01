@@ -35,3 +35,25 @@ Mỗi lần đẩy code lên nhánh, GitHub Actions tự đăng bản mới lên
 - **1.6** (đang dùng): phát triển tiếp từ 1.4, chỉ thêm sách bằng *Tải file lên* (đã bỏ tải bằng link).
 - **1.5** (cất riêng, không dùng tiếp): tải link Google Drive qua Drive API, cần khoá API.
   Mã và hướng dẫn nằm ở `archive/ban-1.5-drive-api/`.
+
+# 🪷 Kinh Nikaya – hỏi đáp và tra cứu kinh
+
+App thứ hai trong kho này, chạy riêng với app Đọc Sách. Hỏi bằng lời thường ngày, app trích nguyên văn lời kinh (bản dịch của HT. Thích Minh Châu) kèm nguồn.
+
+**Địa chỉ app:** https://mufasavn.github.io/Ebook/nikaya/ (cài lên iPhone giống app Đọc Sách ở trên)
+
+- **Dữ liệu:** Trường Bộ 34, Trung Bộ 152, Tương Ưng 1.805, Tăng Chi 1.395 mục, và 12 bài Tiểu Bộ; lấy từ [SuttaCentral](https://github.com/suttacentral/sc-data), chỉ nhận bài ghi tác giả Thích Minh Châu.
+- **Tra cứu** chạy trên máy, không cần mạng. Bảng chủ đề ở `web/nikaya/js/topics.js` nối lời nói đời thường với từ ngữ trong kinh: muốn app hiểu thêm câu hỏi nào thì thêm vào đó.
+- **AI tuỳ chọn:** dùng khoá Gemini của người dùng, chỉ tóm tắt các đoạn đã tìm được; câu trả lời không có dẫn nguồn thì không hiển thị.
+
+```
+web/nikaya/            App (HTML/CSS/JS thuần)
+  js/engine.js         Phân tích câu hỏi, tìm và xếp hạng đoạn kinh
+  js/topics.js         Bảng chủ đề, từ khoá, bài kinh tiêu biểu
+  js/ai.js             Gọi Gemini và kiểm tra dẫn nguồn
+  data/                Lời kinh
+tools/nikaya/
+  build_data.py        Tạo lại data/ từ kho SuttaCentral (xong thì tăng số DATA trong sw.js)
+  check_data.py        Đối chiếu từng chữ với bản gốc
+  test.mjs             Kiểm tra tra cứu: node tools/nikaya/test.mjs
+```

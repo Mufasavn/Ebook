@@ -17,7 +17,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('docsach-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -31,6 +31,8 @@ self.addEventListener('fetch', (e) => {
   // Chỉ phục vụ/lưu các file nằm trong thư mục của app (scope), bỏ qua tham số ?…
   const scope = new URL(self.registration.scope);
   if (!url.pathname.startsWith(scope.pathname)) return;
+  // App Kinh Nikaya nằm trong thư mục con, có bộ nhớ đệm riêng
+  if (url.pathname.startsWith(scope.pathname + 'nikaya/')) return;
   // Chỉ lưu bản trả về hợp lệ, cùng nguồn (không lưu trang lỗi / chuyển hướng)
   const store = (res) => {
     if (res.ok && res.type === 'basic' && !res.redirected) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }

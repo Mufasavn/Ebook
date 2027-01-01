@@ -1,0 +1,380 @@
+import { Engine, BOOKS, cite, title, code } from './engine.js';
+import * as AI from './ai.js';
+
+const view = document.getElementById('view');
+const VERSION = '1.0';
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('nikaya.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('nikaya.' + k, JSON.stringify(v)); return true; } catch { toast('Máy không cho lưu dữ liệu'); return false; } },
+};
+let E = null, last = null, aiJob = null;
+
+// ── Tiện ích ──
+let tt;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200);
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); } catch {
+    const a = document.createElement('textarea');
+    a.value = text; a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(a);
+    a.select(); document.execCommand('copy'); a.remove();
+  }
+  toast('Đã chép, kèm nguồn');
+}
+const dark = matchMedia('(prefers-color-scheme: dark)');
+function applyLook() {
+  const t = store.get('theme', 'auto');
+  const isDark = t === 'dark' || (t === 'auto' && dark.matches);
+  document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+  document.documentElement.style.setProperty('--fs', store.get('fs', 19) + 'px');
+  document.querySelector('meta[name=theme-color]').content = isDark ? '#101714' : '#f3f6f1';
+}
+dark.addEventListener('change', applyLook);
+
+/** Một đoạn kinh → HTML, tô các cụm từ tìm thấy */
+function para(text, terms, attr = '', here = false) {
+  const head = text.startsWith('# '), verse = text.startsWith('> ');
+  const t = head || verse ? text.slice(2) : text;
+  let out = '', at = 0;
+  for (const [a, b] of terms?.length ? E.marks(t, terms) : []) { out += esc(t.slice(at, a)) + '<mark>' + esc(t.slice(a, b)) + '</mark>'; at = b; }
+  out += esc(t.slice(at));
+  const cls = [verse && 'verse', here && 'here'].filter(Boolean).join(' ');
+  const at2 = `${cls ? ` class="${cls}"` : ''} ${attr}`;
+  return head ? `<h3${at2}>${out}</h3>` : verse ? `<p${at2}>${out}</p>` : `<p${at2}>${out.replace(/\n/g, '<br>')}</p>`;
+}
+const plainText = (ps) => ps.map((p) => p.replace(/^(# |> )/, '')).join('\n');
+const go = (u, p) => `#/doc/${u}${p === undefined ? '' : '/' + p}`;
+const askHref = (q) => '#/hoi/' + encodeURIComponent(q);
+
+// ── Trang hỏi ──
+const SAMPLES = [
+  ['Tâm trạng', ['Làm sao để bớt nóng giận?', 'Người thân mới mất, tôi đau buồn quá', 'Tôi hay lo âu, suy nghĩ nhiều']],
+  ['Gia đình, công việc', ['Vợ chồng nên đối xử với nhau thế nào?', 'Phật dạy gì về cách dùng tiền?', 'Chọn bạn thế nào?']],
+  ['Nghiệp và sanh tử', ['Vì sao có người giàu, người nghèo?', 'Chết rồi đi về đâu?', 'Cúng cho người đã mất có nhận được không?']],
+  ['Tu tập', ['Mới học Phật nên bắt đầu từ đâu?', 'Ngồi thiền hay buồn ngủ thì làm sao?', 'Chánh niệm là gì?']],
+];
+function askBox(q = '', slim = false) {
+  return `<form class="ask ${slim ? 'slim' : ''}" role="search">
+    <textarea rows="1" maxlength="500" enterkeyhint="search" aria-label="Câu hỏi hoặc từ cần tra" placeholder="Viết câu hỏi, nỗi băn khoăn, hoặc một từ cần tra">${esc(q)}</textarea>
+    <div class="row">${q ? '<button type="button" class="clear" data-act="clear">Xoá</button>' : ''}<button class="btn">Tìm trong kinh</button></div></form>`;
+}
+function wireAsk() {
+  const f = view.querySelector('.ask'), t = f.querySelector('textarea');
+  const grow = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
+  const send = () => {
+    const q = t.value.trim().replace(/\s+/g, ' ');
+    if (!q) { t.focus(); return; }
+    t.blur();
+    const h = askHref(q);
+    if (location.hash === h) route(); else location.hash = h;
+  };
+  t.addEventListener('input', grow); grow();
+  t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+  f.addEventListener('submit', (e) => { e.preventDefault(); send(); });
+  f.querySelector('[data-act=clear]')?.addEventListener('click', () => { t.value = ''; grow(); t.focus(); });
+}
+function home() {
+  const recent = store.get('recent', []), reading = store.get('reading', null);
+  const rs = reading && E.byId.get(reading.u);
+  view.innerHTML = `<h1>Bạn đang băn khoăn điều gì?</h1>
+    <p class="soft" style="margin:0">Hỏi bằng lời thường ngày. App tìm lời kinh Nikaya phù hợp, trích nguyên văn bản dịch của Hòa thượng Thích Minh Châu, kèm nguồn.</p>
+    ${askBox()}
+    ${rs ? `<div class="group">Đọc tiếp</div><ul class="list"><li><a href="${go(rs.u, reading.p)}"><span class="grow">${esc(title(rs))}</span><span class="end">${code(rs)}</span></a></li></ul>` : ''}
+    ${recent.length ? `<div class="group">Đã hỏi gần đây</div><ul class="list">${recent.slice(0, 5).map((q) => `<li><a class="q" href="${esc(askHref(q))}">${esc(q)}</a></li>`).join('')}</ul>` : ''}
+    ${SAMPLES.map(([n, qs]) => `<div class="group">${n}</div><ul class="list">${qs.map((q) => `<li><a class="q" href="${esc(askHref(q))}">${esc(q)}</a></li>`).join('')}</ul>`).join('')}`;
+  wireAsk();
+}
+
+// ── Kết quả ──
+function remember(q) { store.set('recent', [q, ...store.get('recent', []).filter((x) => x !== q)].slice(0, 20)); }
+const savedKey = (x) => `${x.u}:${x.a}:${x.ca}`;
+function hitData(pi) { const p = E.passages[pi], s = E.suttas[p.s]; return { u: s.u, a: p.a, b: p.b, ca: p.ca, cb: p.cb }; }
+function passageOf(x) { const s = E.byId.get(x.u); return x.a === x.b ? [s.p[x.a].slice(x.ca, x.cb)] : s.p.slice(x.a, x.b + 1); }
+const isSaved = (x) => store.get('saved', []).some((y) => savedKey(y) === savedKey(x));
+function copyText(x) { return `“${plainText(passageOf(x)).replace(/^—/, '')}”\n\n${cite(E.byId.get(x.u))}. HT. Thích Minh Châu dịch.`; }
+
+function hitCard(r, i, terms) {
+  const x = hitData(r.pi), s = r.sutta;
+  return `<article class="hit" id="h${i + 1}" data-pi="${r.pi}">
+    <div class="sutta">${passageOf(x).map((p) => para(p, terms)).join('')}</div>
+    <div class="src"><b>${esc(title(s))}</b><span>${esc(cite(s).split(' – ').slice(1).join(' – '))} (${code(s)})</span>${r.key ? `<span>Bài tiêu biểu về: ${esc(r.key)}</span>` : ''}</div>
+    <div class="acts"><a href="${go(s.u, x.a)}">Đọc cả bài</a><button data-act="save" aria-pressed="${isSaved(x)}">${isSaved(x) ? 'Đã lưu' : 'Lưu'}</button><button data-act="copy">Chép kèm nguồn</button></div>
+    ${r.like.length ? `<div class="like">Lời tương tự ở: ${r.like.slice(0, 5).map((u) => `<a href="${go(u)}">${code(E.byId.get(u))}</a>`).join('')}${r.like.length > 5 ? `và ${r.like.length - 5} bài khác` : ''}</div>` : ''}
+  </article>`;
+}
+const CRISIS_NOTE = `<div class="note warn"><p><b>Nếu bạn đang nghĩ đến việc kết thúc đời mình, xin đừng ở một mình lúc này.</b></p>
+  <p>Hãy gọi ngay cho một người thân bạn tin, hoặc gọi cấp cứu <a href="tel:115">115</a>, hoặc đến cơ sở y tế gần nhất. Cơn đau này có người giúp được bạn.</p></div>`;
+
+function results(q, opts = {}) {
+  if (!opts.job) { aiJob?.abort(); aiJob = null; }
+  const r = E.search(q, { book: opts.book, extra: opts.extra, limit: 40 });
+  if (r.ref) { location.replace(go(r.ref.u)); return; }
+  last = { q, r, book: opts.book, extra: opts.extra, shown: 8 };
+  const names = r.groups.filter((g) => !g.ai).map((g) => `<strong>${esc(g.n)}</strong>`);
+  const how = r.analysis.intents.map((i) => i.n);
+  const words = [...new Set(r.terms.filter((t) => t.w >= 0.7).map((t) => t.text))];
+  const quiet = r.analysis.topics.length === 0;
+  view.innerHTML = `${askBox(q, true)}
+    ${r.crisis ? CRISIS_NOTE : ''}
+    ${names.length && !r.crisis ? `<div class="understood">${quiet ? 'Tìm theo chữ' : 'Câu hỏi về'}: ${names.join(', ')}${how.length ? ` <span class="soft">(${how.join(', ')})</span>` : ''}
+      ${r.exact ? `<div class="soft small">Cụm “${esc(q)}” có ${r.exact.times.toLocaleString('vi')} lần trong ${r.exact.suttas.toLocaleString('vi')} bài kinh.</div>` : ''}
+      <details><summary>Những từ đã tìm trong kinh</summary><div class="small soft">${esc(words.join(', '))}</div></details></div>` : ''}
+    ${r.weak ? `<div class="note warn"><p><b>${r.results.length ? 'Chưa thấy lời kinh trả lời rõ câu này.' : 'Không tìm thấy trong kinh.'}</b></p><p>${r.results.length ? 'Dưới đây chỉ là những đoạn có chữ gần giống, có thể không liên quan. ' : ''}Hãy thử hỏi bằng từ khác, hoặc hỏi ngắn hơn.</p></div>` : ''}
+    <div id="ai"></div>
+    ${r.titles.length ? `<div class="group">Bài kinh có tên này</div><ul class="list">${r.titles.map((s) => `<li><a href="${go(s.u)}"><span class="grow">${esc(title(s))}</span><span class="end">${code(s)}</span></a></li>`).join('')}</ul>` : ''}
+    ${r.crisis || (!r.results.length && !opts.book) ? '' : `<div class="filters" role="group" aria-label="Lọc theo bộ kinh">${[['', 'Tất cả'], ...Object.entries(BOOKS).map(([k, b]) => [k, b.abbr])].map(([k, n]) => `<button data-book="${k}" aria-pressed="${(opts.book || '') === k}">${n}</button>`).join('')}</div>`}
+    ${!r.results.length && opts.book ? '<p class="soft">Bộ này không có đoạn nào phù hợp.</p>' : ''}
+    <div id="hits"></div><div id="tail"></div>`;
+  wireAsk();
+  drawHits(0);
+  aiPanel();
+}
+function drawHits(from) {
+  const { r } = last, box = view.querySelector('#hits');
+  box.insertAdjacentHTML('beforeend', r.results.slice(from, last.shown).map((x, i) => hitCard(x, from + i, r.terms)).join(''));
+  box.querySelectorAll('.hit').forEach((h, i) => {
+    if (i < from) return;
+    const t = h.querySelector('.sutta');
+    if (t.scrollHeight > parseFloat(getComputedStyle(t).fontSize) * 18) {
+      t.classList.add('clamp');
+      t.insertAdjacentHTML('afterend', '<button class="more" data-act="open">Xem hết đoạn</button>');
+      // từ khoá nằm dưới chỗ bị che: cuộn đoạn trích tới đó
+      const m = t.querySelector('mark');
+      if (m && m.offsetTop - t.offsetTop > t.clientHeight * 0.6) {
+        const line = parseFloat(getComputedStyle(t).lineHeight), top = t.getBoundingClientRect().top;
+        const want = m.getBoundingClientRect().top - top - t.clientHeight * 0.3;
+        // dừng đúng đầu một dòng, không cắt ngang chữ
+        const ps = [...t.children].filter((x) => x.getBoundingClientRect().top - top <= want).pop() || t.firstElementChild;
+        const p0 = ps.getBoundingClientRect().top - top;
+        t.scrollTop = Math.round(p0 + Math.floor((want - p0) / line) * line);
+      }
+    }
+  });
+  view.querySelector('#tail').innerHTML = last.shown < r.results.length ? '<button class="btn quiet" data-act="next" style="width:100%">Xem thêm lời kinh</button>' : '';
+}
+
+// ── AI ──
+function aiPanel() {
+  const box = view.querySelector('#ai'), { r } = last;
+  if (r.crisis || !store.get('key', '') || last.book) return;
+  box.innerHTML = '<button class="btn quiet" data-act="ai" style="width:100%;margin:12px 0 0">Nhờ AI tóm tắt từ các lời kinh này</button>';
+}
+async function runAI() {
+  const key = store.get('key', ''), q = last.q, job = aiJob = new AbortController();
+  const live = () => aiJob === job && last?.q === q && view.querySelector('#ai');
+  const say = (h) => { const b = live(); if (b) b.innerHTML = h; };
+  const fail = (e) => { if (e.name !== 'AbortError') say(`<div class="note warn"><p>${esc(e instanceof AI.AIError ? e.message : 'AI gặp lỗi, hãy thử lại sau.')}</p><button class="more" data-act="ai">Thử lại</button></div>`); };
+  try {
+    say('<div class="ai" aria-live="polite"><p class="soft" style="margin:0">AI đang tìm thêm lời kinh liên quan…</p></div>');
+    if (!last.extra) {
+      const extra = await AI.expand(key, q, job.signal);
+      if (!live()) return;
+      if (extra.length) { results(q, { extra, job }); }
+    }
+    say('<div class="ai" aria-live="polite"><p class="soft" style="margin:0">AI đang đọc các đoạn kinh…</p></div>');
+    const src = last.r.results.slice(0, 10).map((x) => ({ cite: cite(x.sutta), text: plainText(E.passageText(x.pi)) }));
+    if (!src.length) throw new AI.AIError('Không có đoạn kinh nào để AI dựa vào.');
+    const a = await AI.answer(key, q, src, job.signal);
+    if (!live()) return;
+    if (last.shown < src.length) { const f = last.shown; last.shown = src.length; drawHits(f); }
+    say(`<section class="ai"><h2>AI tóm tắt</h2>${a.text.split(/\n+/).map((p) => `<p>${esc(p).replace(/\[(\d+)\]/g, '<button class="ref" data-ref="$1" aria-label="Xem đoạn kinh số $1">$1</button>')}</p>`).join('')}
+      <div class="small soft">Đây là lời của AI, có thể sai. Bấm số để đọc lời kinh gốc.</div></section>`);
+  } catch (e) { fail(e); }
+}
+
+// ── Kinh điển ──
+const DESC = { dn: '34 bài kinh dài', mn: '152 bài kinh độ dài vừa', sn: 'Kinh xếp theo 56 chủ đề', an: 'Kinh xếp theo số pháp, từ một đến mười một', kn: 'Mới có 12 bài bản dịch của Hòa thượng' };
+function browse(b, ch) {
+  const all = E.suttas.filter((s) => s.b === b);
+  if (!BOOKS[b]) {
+    view.innerHTML = `<h1>Kinh điển</h1><p class="soft" style="margin:0 0 10px">Bản dịch của Hòa thượng Thích Minh Châu</p>
+      <ul class="list">${Object.entries(BOOKS).map(([k, x]) => `<li><a href="#/kinh/${k}"><span class="grow"><b>${x.name}</b><br><span class="soft small">${DESC[k]}</span></span><span class="end">${E.suttas.filter((s) => s.b === k).length} mục</span></a></li>`).join('')}</ul>`;
+    return;
+  }
+  const chaps = [...new Set(all.map((s) => s.c))];
+  const top = (href, t) => `<div class="bar"><a href="${href}" aria-label="Quay lại">‹ Lùi</a><div class="t"></div></div><h1>${esc(t)}</h1>`;
+  const row = (s) => `<li><a href="${go(s.u)}"><span class="no">${code(s).split(' ')[1]}</span><span class="grow">${esc(title(s))}</span></a></li>`;
+  if (chaps.length > 1 && ch === undefined) {
+    view.innerHTML = top('#/kinh', BOOKS[b].name) + `<ul class="list">${chaps.map((c, i) => `<li><a href="#/kinh/${b}/${i}"><span class="grow">${esc(c)}</span><span class="end">${all.filter((s) => s.c === c).length}</span></a></li>`).join('')}</ul>`;
+    return;
+  }
+  const c = chaps[+ch || 0], list = chaps.length > 1 ? all.filter((s) => s.c === c) : all;
+  let html = '', v = null, open = false;
+  for (const s of list) {
+    if (s.v !== v) { if (open) html += '</ul>'; v = s.v; html += (v ? `<div class="group">${esc(v)}</div>` : '') + '<ul class="list">'; open = true; }
+    html += row(s);
+  }
+  view.innerHTML = top(chaps.length > 1 ? `#/kinh/${b}` : '#/kinh', chaps.length > 1 ? c : BOOKS[b].name) + html + '</ul>';
+}
+
+// ── Đọc một bài ──
+function reader(u, p) {
+  const s = E.byId.get(u);
+  if (!s) { view.innerHTML = '<h1>Không có bài kinh này</h1><p><a class="link" href="#/kinh">Xem mục lục kinh điển</a></p>'; return; }
+  const near = (d) => { const n = E.suttas[s.i + d]; return n && n.b === s.b ? n : null; };
+  const pos = p === undefined ? -1 : +p;
+  // đến từ kết quả tìm: tô lại từ khoá ở đoạn đó
+  const hit = last?.r.results.find((r) => r.sutta === s && E.passages[r.pi].a === pos);
+  const end = hit ? E.passages[hit.pi].b : pos;
+  const mark = (x) => store.get('saved', []).some((y) => y.u === u && y.whole);
+  view.innerHTML = `<div class="bar"><button data-act="back">‹ Lùi</button><div class="t">${code(s)}</div><button data-act="small" aria-label="Chữ nhỏ hơn">A−</button><button data-act="big" aria-label="Chữ to hơn">A+</button><button data-act="keep" aria-pressed="${mark()}">${mark() ? 'Đã lưu' : 'Lưu'}</button></div>
+    <div class="reader"><h1>${esc(title(s))}</h1><div class="soft">${esc(cite(s).split(' – ').slice(1).join(' – '))}</div>
+    ${s.p.length ? `<div class="sutta">${s.p.map((t, i) => { const h = hit && i >= pos && i <= end; return para(t, h ? last.r.terms : null, `data-p="${i}"`, h); }).join('')}</div>`
+    : '<div class="note"><p>Nguồn số hoá để trống phần này, thường vì nội dung lặp lại bài trước. App không tự điền thêm.</p></div>'}
+    <p class="small soft" style="margin-top:26px">Hòa thượng Thích Minh Châu dịch. Bản số hoá: SuttaCentral.</p>
+    <div class="nextprev">${[[-1, 'Bài trước'], [1, 'Bài sau']].map(([d, n]) => near(d) ? `<a href="${go(near(d).u)}" data-replace><span>${n}</span>${esc(title(near(d)))}</a>` : '').join('')}</div></div>`;
+  const el = pos > 0 && view.querySelector(`[data-p="${pos}"]`);
+  if (el) el.scrollIntoView({ block: 'start' }); else scrollTo(0, 0);
+  store.set('reading', { u, p: Math.max(0, pos) });
+}
+let st;
+addEventListener('scroll', () => {
+  if (!document.body.classList.contains('reading')) return;
+  clearTimeout(st);
+  st = setTimeout(() => {
+    const m = location.hash.match(/^#\/doc\/([^/]+)/);
+    if (!m) return;
+    const el = [...view.querySelectorAll('[data-p]')].find((x) => x.getBoundingClientRect().bottom > 100);
+    if (el) store.set('reading', { u: m[1], p: +el.dataset.p });
+  }, 400);
+}, { passive: true });
+
+// ── Đã lưu ──
+function saved() {
+  const list = store.get('saved', []).filter((x) => E.byId.has(x.u));
+  const ok = (x) => x.whole || (x.b < E.byId.get(x.u).p.length);
+  view.innerHTML = `<h1>Đã lưu</h1>${list.length ? '' : '<p class="soft">Chưa có gì. Khi gặp lời kinh muốn giữ lại, bấm “Lưu” ở dưới đoạn đó.</p>'}` + list.filter(ok).map((x, i) => {
+    const s = E.byId.get(x.u);
+    return `<article class="hit" data-saved="${i}">${x.whole ? '' : `<div class="sutta">${passageOf(x).map((p) => para(p)).join('')}</div>`}
+      <div class="${x.whole ? '' : 'src'}"><b>${esc(title(s))}</b><span class="soft small" style="display:block">${esc(cite(s).split(' – ').slice(1).join(' – '))} (${code(s)})</span></div>
+      <div class="acts"><a href="${go(x.u, x.whole ? undefined : x.a)}">Đọc cả bài</a>${x.whole ? '' : '<button data-act="copy-saved">Chép kèm nguồn</button>'}<button data-act="unsave">Bỏ lưu</button></div></article>`;
+  }).join('');
+  view.savedList = list.filter(ok);
+}
+function toggle(x) {
+  const list = store.get('saved', []), same = (y) => (x.whole ? y.whole && y.u === x.u : !y.whole && savedKey(y) === savedKey(x));
+  const had = list.some(same);
+  if (!store.set('saved', had ? list.filter((y) => !same(y)) : [x, ...list])) return had;
+  toast(had ? 'Đã bỏ lưu' : 'Đã lưu');
+  return !had;
+}
+
+// ── Cài đặt ──
+function settings() {
+  const fs = store.get('fs', 19), th = store.get('theme', 'auto'), key = store.get('key', '');
+  view.innerHTML = `<h1>Cài đặt</h1>
+    <div class="set"><span>Cỡ chữ kinh</span><div class="seg">${[[17, 'Nhỏ'], [19, 'Vừa'], [22, 'Lớn'], [26, 'Rất lớn']].map(([v, n]) => `<button data-fs="${v}" aria-pressed="${fs === v}">${n}</button>`).join('')}</div></div>
+    <div class="set"><span>Màu nền</span><div class="seg">${[['auto', 'Theo máy'], ['light', 'Sáng'], ['dark', 'Tối']].map(([v, n]) => `<button data-theme="${v}" aria-pressed="${th === v}">${n}</button>`).join('')}</div></div>
+    <p class="sutta" style="margin:10px 0 0">Như vầy tôi nghe. Một thời Thế Tôn ở xứ Kuru.</p>
+    <h2>AI tóm tắt (không bắt buộc)</h2>
+    ${key ? `<p>Đang bật, khoá kết thúc bằng <b>…${esc(key.slice(-4))}</b>. Sau khi tìm, bấm “Nhờ AI tóm tắt” ở trang kết quả.</p><button class="btn quiet" data-act="delkey">Xoá khoá khỏi máy này</button>`
+    : `<p>App tra cứu đầy đủ mà không cần AI. Nếu muốn có thêm phần tóm tắt, bạn dùng khoá Gemini miễn phí của riêng mình:</p>
+      <ol class="steps"><li>Mở <a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, đăng nhập Google.</li><li>Bấm tạo khoá (Create API key), rồi chép.</li><li>Dán vào ô dưới đây.</li></ol>
+      <form id="keyform"><label class="small soft" for="key">Khoá Gemini</label><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn">Kiểm tra và bật AI</button></form>`}
+    <p class="small soft">Khoá chỉ lưu trên máy này. Chỉ khi bạn bấm nhờ AI, câu hỏi và các đoạn kinh tìm được mới gửi tới Google. Ở gói miễn phí, Google có thể dùng nội dung đó để cải thiện dịch vụ, nên đừng viết điều quá riêng tư.</p>
+    <h2>Về bản kinh</h2>
+    <p>Lời kinh là bản dịch của Hòa thượng Thích Minh Châu, lấy từ kho số hoá của <a class="link" href="https://suttacentral.net" target="_blank" rel="noopener">SuttaCentral</a> và giữ nguyên văn.</p>
+    <p>Trường Bộ và Trung Bộ có đủ các bài. Tương Ưng Bộ và Tăng Chi Bộ thiếu một số bài ngắn hoặc lặp lại mà nguồn không có. Tiểu Bộ mới có 12 bài; Pháp Cú, Phật Tự Thuyết và các tập khác chưa có.</p>
+    <p class="small soft">Phiên bản ${VERSION}. Các câu đã hỏi và đoạn đã lưu chỉ nằm trên máy này.</p>
+    <button class="btn quiet" data-act="clearq">Xoá các câu đã hỏi</button>`;
+  view.querySelector('#keyform')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const inp = view.querySelector('#key'), b = e.target.querySelector('button'), k = inp.value.trim();
+    if (!k) { inp.focus(); return; }
+    b.disabled = true; b.textContent = 'Đang kiểm tra…';
+    try { await AI.listModels(k); if (store.set('key', k)) { toast('Đã bật AI'); if (location.hash === '#/caidat') settings(); } } catch (err) {
+      toast(err.message); b.disabled = false; b.textContent = 'Kiểm tra và bật AI';
+    }
+  });
+}
+
+// ── Bấm nút ──
+view.addEventListener('click', (e) => {
+  const b = e.target.closest('button, a[data-replace]');
+  if (!b) return;
+  if (b.dataset.replace !== undefined) { e.preventDefault(); location.replace(b.getAttribute('href')); return; }
+  if (b.dataset.book !== undefined) { results(last.q, { book: b.dataset.book || undefined, extra: last.extra }); return; }
+  if (b.dataset.fs) { store.set('fs', +b.dataset.fs); applyLook(); settings(); return; }
+  if (b.dataset.theme) { store.set('theme', b.dataset.theme); applyLook(); settings(); return; }
+  if (b.dataset.ref) {
+    const h = view.querySelector('#h' + b.dataset.ref);
+    if (h) { h.scrollIntoView({ behavior: 'smooth', block: 'start' }); h.classList.add('flash'); setTimeout(() => h.classList.remove('flash'), 1800); }
+    return;
+  }
+  const hit = b.closest('.hit'), cur = location.hash.split('/')[2];
+  switch (b.dataset.act) {
+    case 'open': hit.querySelector('.sutta').classList.remove('clamp'); b.remove(); break;
+    case 'save': { const on = toggle(hitData(+hit.dataset.pi)); b.textContent = on ? 'Đã lưu' : 'Lưu'; b.setAttribute('aria-pressed', on); break; }
+    case 'copy': copy(copyText(hitData(+hit.dataset.pi))); break;
+    case 'copy-saved': copy(copyText(view.savedList[+hit.dataset.saved])); break;
+    case 'unsave': toggle(view.savedList[+hit.dataset.saved]); saved(); break;
+    case 'next': { const f = last.shown; last.shown += 8; drawHits(f); break; }
+    case 'ai': runAI(); break;
+    case 'back': if (moved) history.back(); else location.replace('#/'); break;
+    case 'small': case 'big': { const v = Math.min(32, Math.max(15, store.get('fs', 19) + (b.dataset.act === 'big' ? 1 : -1))); store.set('fs', v); applyLook(); break; }
+    case 'keep': { const on = toggle({ u: cur, whole: true }); b.textContent = on ? 'Đã lưu' : 'Lưu'; b.setAttribute('aria-pressed', on); break; }
+    case 'delkey': store.set('key', ''); settings(); toast('Đã xoá khoá'); break;
+    case 'clearq': store.set('recent', []); toast('Đã xoá'); break;
+  }
+});
+
+// ── Điều hướng ──
+let moved = false, where = '';
+const spots = new Map();
+function route() {
+  if (!E) return;
+  const h = location.hash || '#/';
+  const back = spots.get(h);
+  where = h;
+  const [, tab = '', a, b] = h.split('/');
+  aiJob?.abort();
+  document.body.classList.toggle('reading', tab === 'doc');
+  const cur = { '': 'ask', hoi: 'ask', kinh: 'kinh', luu: 'luu', caidat: 'caidat' }[tab];
+  document.querySelectorAll('#tabs a').forEach((x) => (x.dataset.tab === cur ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
+  if (tab === 'doc') { reader(a, b); return; }
+  if (tab === 'hoi') {
+    let q = ''; try { q = decodeURIComponent(h.slice(6)); } catch { /* địa chỉ hỏng */ }
+    if (!q.trim()) { location.replace('#/'); return; }
+    remember(q);
+    const keep = last?.q === q && back ? last : null;
+    results(q, keep ? { book: keep.book, extra: keep.extra } : {});
+    if (keep && last !== keep && keep.shown > 8) { last.shown = keep.shown; drawHits(8); }
+  } else if (tab === 'kinh') browse(a, b);
+  else if (tab === 'luu') saved();
+  else if (tab === 'caidat') settings();
+  else home();
+  scrollTo(0, back || 0);
+}
+addEventListener('scroll', () => { if (where && where === (location.hash || '#/')) spots.set(where, scrollY); }, { passive: true });
+addEventListener('hashchange', (e) => { moved = true; if (!history.state?.seen) { spots.delete(location.hash); history.replaceState({ seen: 1 }, ''); } route(); });
+history.scrollRestoration = 'manual';
+history.replaceState({ seen: 1 }, '');
+
+// ── Khởi động ──
+async function start() {
+  applyLook();
+  view.innerHTML = '<div class="load"><img src="icons/icon-192.png" alt=""><div>Đang mở kinh…</div><progress max="1" value="0"></progress><div class="small soft" id="lt"></div></div>';
+  const bar = view.querySelector('progress');
+  const slow = setTimeout(() => { const t = document.getElementById('lt'); if (t) t.textContent = 'Lần đầu cần tải khoảng 2 MB, sau đó dùng được khi không có mạng.'; }, 1200);
+  try {
+    const get = async (n) => { const r = await fetch(`data/${n}.json`); if (!r.ok) throw new Error(n); return r.json(); };
+    let done = 0;
+    const books = await Promise.all(Object.keys(BOOKS).map((b) => get(b).then((d) => { bar.value = ++done / 10; return d; })));
+    const eng = new Engine();
+    await eng.build(books, (x) => { bar.value = 0.5 + x / 2; });
+    E = eng;
+    route();
+  } catch (e) {
+    console.error(e);
+    view.innerHTML = '<div class="load"><div><b>Chưa tải được kinh.</b><br>Hãy kiểm tra mạng rồi thử lại.</div><button class="btn" id="re">Thử lại</button></div>';
+    document.getElementById('re').onclick = start;
+  }
+  clearTimeout(slow);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.storage?.persist?.().catch(() => {});
+}
+start();
