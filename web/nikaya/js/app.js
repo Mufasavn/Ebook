@@ -1,8 +1,8 @@
-import { Engine, BOOKS, cite, title, code } from './engine.js';
+import { Engine, BOOKS, cite, place, title, code } from './engine.js';
 import * as AI from './ai.js';
 
 const view = document.getElementById('view');
-const VERSION = '1.0';
+const VERSION = '1.1';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = {
   get(k, d) { try { const v = localStorage.getItem('nikaya.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -53,6 +53,7 @@ const askHref = (q) => '#/hoi/' + encodeURIComponent(q);
 // ── Trang hỏi ──
 const SAMPLES = [
   ['Tâm trạng', ['Làm sao để bớt nóng giận?', 'Người thân mới mất, tôi đau buồn quá', 'Tôi hay lo âu, suy nghĩ nhiều']],
+  ['Tình yêu, chia ly', ['Vừa chia tay, làm sao để nguôi ngoai?', 'Vì sao yêu lại khổ?', 'Làm sao để tình yêu bền lâu?', 'Phải xa người mình thương']],
   ['Gia đình, công việc', ['Vợ chồng nên đối xử với nhau thế nào?', 'Phật dạy gì về cách dùng tiền?', 'Chọn bạn thế nào?']],
   ['Nghiệp và sanh tử', ['Vì sao có người giàu, người nghèo?', 'Chết rồi đi về đâu?', 'Cúng cho người đã mất có nhận được không?']],
   ['Tu tập', ['Mới học Phật nên bắt đầu từ đâu?', 'Ngồi thiền hay buồn ngủ thì làm sao?', 'Chánh niệm là gì?']],
@@ -95,13 +96,13 @@ const savedKey = (x) => `${x.u}:${x.a}:${x.ca}`;
 function hitData(pi) { const p = E.passages[pi], s = E.suttas[p.s]; return { u: s.u, a: p.a, b: p.b, ca: p.ca, cb: p.cb }; }
 function passageOf(x) { const s = E.byId.get(x.u); return x.a === x.b ? [s.p[x.a].slice(x.ca, x.cb)] : s.p.slice(x.a, x.b + 1); }
 const isSaved = (x) => store.get('saved', []).some((y) => savedKey(y) === savedKey(x));
-function copyText(x) { return `“${plainText(passageOf(x)).replace(/^—/, '')}”\n\n${cite(E.byId.get(x.u))}. HT. Thích Minh Châu dịch.`; }
+function copyText(x) { return `“${plainText(passageOf(x)).replace(/^—/, '')}”\n\n${cite(E.byId.get(x.u), passageOf(x))}. HT. Thích Minh Châu dịch.`; }
 
 function hitCard(r, i, terms) {
   const x = hitData(r.pi), s = r.sutta;
   return `<article class="hit" id="h${i + 1}" data-pi="${r.pi}">
     <div class="sutta">${passageOf(x).map((p) => para(p, terms)).join('')}</div>
-    <div class="src"><b>${esc(title(s))}</b><span>${esc(cite(s).split(' – ').slice(1).join(' – '))} (${code(s)})</span>${r.key ? `<span>Bài tiêu biểu về: ${esc(r.key)}</span>` : ''}</div>
+    <div class="src"><b>${esc(title(s))}</b><span>${esc(place(s, passageOf(x)))} (${code(s)})</span>${r.key ? `<span>Bài tiêu biểu về: ${esc(r.key)}</span>` : ''}</div>
     <div class="acts"><a href="${go(s.u, x.a)}">Đọc cả bài</a><button data-act="save" aria-pressed="${isSaved(x)}">${isSaved(x) ? 'Đã lưu' : 'Lưu'}</button><button data-act="copy">Chép kèm nguồn</button></div>
     ${r.like.length ? `<div class="like">Lời tương tự ở: ${r.like.slice(0, 5).map((u) => `<a href="${go(u)}">${code(E.byId.get(u))}</a>`).join('')}${r.like.length > 5 ? `và ${r.like.length - 5} bài khác` : ''}</div>` : ''}
   </article>`;
@@ -112,7 +113,7 @@ const CRISIS_NOTE = `<div class="note warn"><p><b>Nếu bạn đang nghĩ đến
 function results(q, opts = {}) {
   if (!opts.job) { aiJob?.abort(); aiJob = null; }
   const r = E.search(q, { book: opts.book, extra: opts.extra, limit: 40 });
-  if (r.ref) { location.replace(go(r.ref.u)); return; }
+  if (r.ref) { location.replace(go(r.ref.u, r.para)); return; }
   last = { q, r, book: opts.book, extra: opts.extra, shown: 8 };
   const names = r.groups.filter((g) => !g.ai).map((g) => `<strong>${esc(g.n)}</strong>`);
   const how = r.analysis.intents.map((i) => i.n);
@@ -176,7 +177,7 @@ async function runAI() {
       if (extra.length) { results(q, { extra, job }); }
     }
     say('<div class="ai" aria-live="polite"><p class="soft" style="margin:0">AI đang đọc các đoạn kinh…</p></div>');
-    const src = last.r.results.slice(0, 10).map((x) => ({ cite: cite(x.sutta), text: plainText(E.passageText(x.pi)) }));
+    const src = last.r.results.slice(0, 10).map((x) => ({ cite: cite(x.sutta, E.passageText(x.pi)), text: plainText(E.passageText(x.pi)) }));
     if (!src.length) throw new AI.AIError('Không có đoạn kinh nào để AI dựa vào.');
     const a = await AI.answer(key, q, src, job.signal);
     if (!live()) return;
@@ -187,7 +188,7 @@ async function runAI() {
 }
 
 // ── Kinh điển ──
-const DESC = { dn: '34 bài kinh dài', mn: '152 bài kinh độ dài vừa', sn: 'Kinh xếp theo 56 chủ đề', an: 'Kinh xếp theo số pháp, từ một đến mười một', kn: 'Mới có 12 bài bản dịch của Hòa thượng' };
+const DESC = { dn: '34 bài kinh dài', mn: '152 bài kinh độ dài vừa', sn: 'Kinh xếp theo 56 chủ đề', an: 'Kinh xếp theo số pháp, từ một đến mười một', kn: 'Pháp Cú, Phật Tự Thuyết, Kinh Tập, kệ các Trưởng lão, Chuyện Tiền Thân…' };
 function browse(b, ch) {
   const all = E.suttas.filter((s) => s.b === b);
   if (!BOOKS[b]) {
@@ -222,10 +223,10 @@ function reader(u, p) {
   const end = hit ? E.passages[hit.pi].b : pos;
   const mark = (x) => store.get('saved', []).some((y) => y.u === u && y.whole);
   view.innerHTML = `<div class="bar"><button data-act="back">‹ Lùi</button><div class="t">${code(s)}</div><button data-act="small" aria-label="Chữ nhỏ hơn">A−</button><button data-act="big" aria-label="Chữ to hơn">A+</button><button data-act="keep" aria-pressed="${mark()}">${mark() ? 'Đã lưu' : 'Lưu'}</button></div>
-    <div class="reader"><h1>${esc(title(s))}</h1><div class="soft">${esc(cite(s).split(' – ').slice(1).join(' – '))}</div>
+    <div class="reader"><h1>${esc(title(s))}</h1><div class="soft">${esc(place(s))}</div>
     ${s.p.length ? `<div class="sutta">${s.p.map((t, i) => { const h = hit && i >= pos && i <= end; return para(t, h ? last.r.terms : null, `data-p="${i}"`, h); }).join('')}</div>`
     : '<div class="note"><p>Nguồn số hoá để trống phần này, thường vì nội dung lặp lại bài trước. App không tự điền thêm.</p></div>'}
-    <p class="small soft" style="margin-top:26px">Hòa thượng Thích Minh Châu dịch. Bản số hoá: SuttaCentral.</p>
+    <p class="small soft" style="margin-top:26px">Hòa thượng Thích Minh Châu dịch. Bản số hoá: ${s.f === 'b' ? 'BuddhaSasana (budsas.net)' : 'SuttaCentral'}.${s.l ? ` <a class="link" href="https://chuaphucminh.com/${esc(s.l)}/" target="_blank" rel="noopener">Xem bài này ở trang Chùa Phúc Minh</a>.` : ''}${/^th/.test(s.u) ? ' Phần văn xuôi kể tiểu sử là chú giải; các câu kệ là lời kinh.' : /^ja/.test(s.u) ? ' Đây là truyện tiền thân kể theo chú giải, không phải bài kinh.' : ''}</p>
     <div class="nextprev">${[[-1, 'Bài trước'], [1, 'Bài sau']].map(([d, n]) => near(d) ? `<a href="${go(near(d).u)}" data-replace><span>${n}</span>${esc(title(near(d)))}</a>` : '').join('')}</div></div>`;
   const el = pos > 0 && view.querySelector(`[data-p="${pos}"]`);
   if (el) el.scrollIntoView({ block: 'start' }); else scrollTo(0, 0);
@@ -250,7 +251,7 @@ function saved() {
   view.innerHTML = `<h1>Đã lưu</h1>${list.length ? '' : '<p class="soft">Chưa có gì. Khi gặp lời kinh muốn giữ lại, bấm “Lưu” ở dưới đoạn đó.</p>'}` + list.filter(ok).map((x, i) => {
     const s = E.byId.get(x.u);
     return `<article class="hit" data-saved="${i}">${x.whole ? '' : `<div class="sutta">${passageOf(x).map((p) => para(p)).join('')}</div>`}
-      <div class="${x.whole ? '' : 'src'}"><b>${esc(title(s))}</b><span class="soft small" style="display:block">${esc(cite(s).split(' – ').slice(1).join(' – '))} (${code(s)})</span></div>
+      <div class="${x.whole ? '' : 'src'}"><b>${esc(title(s))}</b><span class="soft small" style="display:block">${esc(place(s, x.whole ? null : passageOf(x)))} (${code(s)})</span></div>
       <div class="acts"><a href="${go(x.u, x.whole ? undefined : x.a)}">Đọc cả bài</a>${x.whole ? '' : '<button data-act="copy-saved">Chép kèm nguồn</button>'}<button data-act="unsave">Bỏ lưu</button></div></article>`;
   }).join('');
   view.savedList = list.filter(ok);
@@ -277,8 +278,8 @@ function settings() {
       <form id="keyform"><label class="small soft" for="key">Khoá Gemini</label><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn">Kiểm tra và bật AI</button></form>`}
     <p class="small soft">Khoá chỉ lưu trên máy này. Chỉ khi bạn bấm nhờ AI, câu hỏi và các đoạn kinh tìm được mới gửi tới Google. Ở gói miễn phí, Google có thể dùng nội dung đó để cải thiện dịch vụ, nên đừng viết điều quá riêng tư.</p>
     <h2>Về bản kinh</h2>
-    <p>Lời kinh là bản dịch của Hòa thượng Thích Minh Châu, lấy từ kho số hoá của <a class="link" href="https://suttacentral.net" target="_blank" rel="noopener">SuttaCentral</a> và giữ nguyên văn.</p>
-    <p>Trường Bộ và Trung Bộ có đủ các bài. Tương Ưng Bộ và Tăng Chi Bộ thiếu một số bài ngắn hoặc lặp lại mà nguồn không có. Tiểu Bộ mới có 12 bài; Pháp Cú, Phật Tự Thuyết và các tập khác chưa có.</p>
+    <p>Lời kinh là bản dịch của Hòa thượng Thích Minh Châu, giữ nguyên văn. Bốn bộ Trường, Trung, Tương Ưng, Tăng Chi lấy từ <a class="link" href="https://suttacentral.net" target="_blank" rel="noopener">SuttaCentral</a>; Tiểu Bộ lấy từ <a class="link" href="https://budsas.net/uni/index.htm" target="_blank" rel="noopener">BuddhaSasana</a>. Bài trong Trường Bộ, Trung Bộ có liên kết tới <a class="link" href="https://chuaphucminh.com" target="_blank" rel="noopener">Chùa Phúc Minh</a> để đối chiếu.</p>
+    <p>Trường Bộ, Trung Bộ và Pháp Cú (423 kệ) có đủ. Tương Ưng Bộ có vài mục nguồn để trống; cuối Tăng Chi Bộ thiếu một loạt mục ngắn lặp lại. Tiểu Bộ chỉ gồm các tập do Hòa thượng dịch: Chuyện Thiên Cung, Chuyện Ngạ Quỷ và Chuyện Tiền Thân từ số 121 là của dịch giả khác nên không đưa vào.</p>
     <p class="small soft">Phiên bản ${VERSION}. Các câu đã hỏi và đoạn đã lưu chỉ nằm trên máy này.</p>
     <button class="btn quiet" data-act="clearq">Xoá các câu đã hỏi</button>`;
   view.querySelector('#keyform')?.addEventListener('submit', async (e) => {
@@ -359,7 +360,7 @@ async function start() {
   applyLook();
   view.innerHTML = '<div class="load"><img src="icons/icon-192.png" alt=""><div>Đang mở kinh…</div><progress max="1" value="0"></progress><div class="small soft" id="lt"></div></div>';
   const bar = view.querySelector('progress');
-  const slow = setTimeout(() => { const t = document.getElementById('lt'); if (t) t.textContent = 'Lần đầu cần tải khoảng 2 MB, sau đó dùng được khi không có mạng.'; }, 1200);
+  const slow = setTimeout(() => { const t = document.getElementById('lt'); if (t) t.textContent = 'Lần đầu cần tải khoảng 2,5 MB, sau đó dùng được khi không có mạng.'; }, 1200);
   try {
     const get = async (n) => { const r = await fetch(`data/${n}.json`); if (!r.ok) throw new Error(n); return r.json(); };
     let done = 0;

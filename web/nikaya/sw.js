@@ -1,7 +1,7 @@
 // Chạy không cần mạng. Mã app: lấy bản mới trước, mất mạng thì dùng bản đã lưu.
 // Dữ liệu kinh (data/) gần như không đổi: lấy từ máy trước. Khi tạo lại dữ liệu, tăng số của DATA.
-const SHELL = 'nikaya-app-v1';
-const DATA = 'nikaya-data-v1';
+const SHELL = 'nikaya-app-v2';
+const DATA = 'nikaya-data-v2';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/app.js', 'js/engine.js', 'js/topics.js', 'js/ai.js', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const BOOKS = ['index', 'dn', 'mn', 'sn', 'an', 'kn'].map((x) => `data/${x}.json`);
 

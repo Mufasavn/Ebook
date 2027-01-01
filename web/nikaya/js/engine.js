@@ -152,6 +152,10 @@ export class Engine {
       }
     }
     settle();
+    // Đã rõ là chuyện chia tay / xa cách / chọn bạn đời thì bỏ chủ đề tình yêu chung chung
+    const named = (n) => [...topics.keys()].find((t) => t.n === n);
+    const love = named('Tình yêu, luyến ái');
+    if (love && ['Chia tay, thất tình', 'Xa cách người thương yêu', 'Giữ tình nghĩa bền lâu, chọn bạn đời', 'Sầu khổ, mất người thân', 'Mất con, mất cháu'].some(named)) topics.delete(love);
 
     // Chữ còn lại: tìm đúng như người hỏi viết
     const stop = plain ? STOP_PLAIN : STOP;
@@ -215,7 +219,7 @@ export class Engine {
   search(question, opts = {}) {
     const a = this.analyze(question);
     const ref = this.byRef(question);
-    if (ref) return { ref, analysis: a, results: [], titles: [ref], groups: [], missing: [], terms: [], weak: false, exact: null, suttaCount: 1, crisis: false };
+    if (ref) return { ref: ref.s || ref, para: ref.p, analysis: a, results: [], titles: [ref.s || ref], groups: [], missing: [], terms: [], weak: false, exact: null, suttaCount: 1, crisis: false };
     const phrases = [];
     const add = (group, text, w, plain = false) => {
       const ids = this.compile(text, plain);
@@ -299,6 +303,9 @@ export class Engine {
     for (let x = 0; x < P; x++) {
       if (!score[x]) continue;
       const len = this.starts[x + 1] - this.starts[x];
+      const u = this.suttas[this.passages[x].s].u;
+      // Chuyện Tiền Thân và tiểu sử các vị Trưởng lão là phần kể chuyện (chú giải): xếp sau lời kinh
+      if (u.startsWith('ja')) score[x] *= 0.6; else if (u.startsWith('th')) score[x] *= 0.85;
       score[x] *= Math.pow(cover[x] / sumW, 0.8) * (boost[x] ? 1.15 : 1) * (len < 25 ? 0.6 : 1);
       if (score[x] > max) max = score[x];
     }
@@ -402,6 +409,16 @@ export class Engine {
 
   byRef(q) {
     const s = plainWord(q).replace(/[^a-z0-9.\- ]/g, ' ').replace(/\s+/g, ' ').trim();
+    // Tiểu Bộ: "pháp cú 212" (số kệ), "phật tự thuyết 8.8", "ud 8.8", "trưởng lão ni kệ 33", "tiền thân 1"
+    const k = s.match(/^(?:kinh )?(phap cu|dhp|phat tu thuyet|ud|phat thuyet nhu vay|it|truong lao tang ke|thag|truong lao ni ke|thig|chuyen tien than|tien than|ja|kinh tap|tieu tung)(?: ke| so| cau)* ?(\d+)(?:[. ](\d+))?$/);
+    if (k) {
+      const c = { 'phap cu': 'dhp', 'phat tu thuyet': 'ud', 'phat thuyet nhu vay': 'it', 'truong lao tang ke': 'thag', 'truong lao ni ke': 'thig', 'chuyen tien than': 'ja', 'tien than': 'ja', 'kinh tap': 'snp', 'tieu tung': 'kp' }[k[1]] || k[1];
+      if (c === 'dhp') {
+        for (const x of this.suttas) if (x.u.startsWith('dhp')) { const p = x.p.findIndex((t) => verseNo(t) === +k[2]); if (p >= 0) return { s: x, p }; }
+        return null;
+      }
+      return this.byId.get(c + k[2] + (k[3] ? '.' + k[3] : '')) || null;
+    }
     const m = s.match(/^(?:kinh )?(dn|mn|sn|an|kp|snp|truong|trung|tuong ung|tang chi)(?: bo)?(?: kinh)?(?: so)? ?(\d+)(?:[. ](\d+))?$/);
     if (!m) return null;
     const b = { truong: 'dn', trung: 'mn', 'tuong ung': 'sn', 'tang chi': 'an' }[m[1]] || m[1];
@@ -476,14 +493,22 @@ function cutPassages(s) {
   return out;
 }
 
-/** Dẫn nguồn đầy đủ */
-export function cite(s) {
-  const b = BOOKS[s.b];
-  const no = s.u.replace(/^[a-z]+/, '');
-  const where = s.b === 'dn' || s.b === 'mn' ? `${b.name} Kinh, bài số ${no}`
-    : s.b === 'kn' ? `${b.name}, ${s.c}, ${no}`
-      : `${b.name} Kinh, ${s.c}${s.v ? ', ' + s.v.replace(/^([IVXLC]+)[.:]\s*/, '$1. ') : ''}, kinh ${no}`;
-  return `${title(s)} – ${where}`;
+const verseNo = (t) => +(t.match(/^(?:> )?[“"]?(\d+)\b/) || [])[1] || 0;
+/** Số kệ trong một đoạn: "kệ 209–212" */
+function verses(s, paras) {
+  if (!paras || !/^(dhp|thag|thig)/.test(s.u)) return '';
+  const n = paras.map(verseNo).filter(Boolean);
+  return n.length ? `, kệ ${n[0]}${n.length > 1 ? '–' + n[n.length - 1] : ''}` : '';
+}
+/** Dẫn nguồn đầy đủ. paras: đoạn được trích (để ghi số kệ) */
+export function cite(s, paras) { return `${title(s)} – ${place(s, paras)}`; }
+export function place(s, paras) {
+  const b = BOOKS[s.b], no = s.u.replace(/^[a-z]+/, '');
+  if (s.b === 'dn' || s.b === 'mn') return `${b.name} Kinh, bài số ${no}`;
+  const v = s.v ? ', ' + s.v.replace(/^([IVXLC]+)[.:]\s*/, '$1. ') : '';
+  if (s.b === 'kn') return `${b.name} Kinh, ${s.c}${v}${s.u.startsWith('dhp') ? '' : ', ' + (/^(ja)/.test(s.u) ? 'chuyện số ' : /^th/.test(s.u) ? 'vị thứ ' : 'kinh ') + no}${verses(s, paras)}`;
+  return `${b.name} Kinh, ${s.c}${v}, kinh ${no}`;
 }
 export const title = (s) => (/^[\d.–-]+$/.test(s.t) ? `Kinh số ${s.t}` : s.t.replace(/\.$/, ''));
-export const code = (s) => s.u.replace(/^([a-z]+)(.*)$/, (_, p, n) => `${p === 'snp' ? 'Snp' : p === 'kp' ? 'Kp' : p.toUpperCase()} ${n}`);
+const CODE = { kp: 'Kp', dhp: 'Dhp', ud: 'Ud', it: 'It', snp: 'Snp', thag: 'Thag', thig: 'Thig', ja: 'Ja' };
+export const code = (s) => s.u.replace(/^([a-z]+)(.*)$/, (_, p, n) => `${CODE[p] || p.toUpperCase()} ${n}`);

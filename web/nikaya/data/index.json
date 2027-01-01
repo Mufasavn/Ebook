@@ -3,19 +3,19 @@
   "id": "dn",
   "name": "Trường Bộ",
   "count": 34,
-  "bytes": 1840851
+  "bytes": 1841676
  },
  {
   "id": "mn",
   "name": "Trung Bộ",
   "count": 152,
-  "bytes": 3221791
+  "bytes": 3225582
  },
  {
   "id": "sn",
   "name": "Tương Ưng Bộ",
-  "count": 1805,
-  "bytes": 3225498
+  "count": 1806,
+  "bytes": 3226978
  },
  {
   "id": "an",
@@ -26,7 +26,7 @@
  {
   "id": "kn",
   "name": "Tiểu Bộ",
-  "count": 12,
-  "bytes": 38899
+  "count": 753,
+  "bytes": 2327816
  }
 ]
