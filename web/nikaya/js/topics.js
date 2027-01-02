@@ -140,14 +140,32 @@ export const CRISIS = {
     '(không|chẳng|hết)( thể)? sống( tiếp| thêm)?( được| nổi)( nữa)?$', '(không|chẳng)( còn)? muốn( tiếp tục)? tồn tại', 'chán sống', 'muốn biến mất',
     '(?<!không |chưa |chẳng |chả )(?<!không còn )muốn( được| tìm| đi)?( đến)?( cái)? chết', '(ước gì|giá mà|giá như|phải chi|thà)( \\S+){0,3} chết',
     '(kết thúc|chấm dứt|kết liễu|huỷ hoại|hủy hoại|tước đi|từ bỏ)( cái| chính| tất cả| luôn)*( cuộc đời| đời| mạng sống| mạng| tính mạng| tánh mạng| sự sống| sinh mạng)( mình| tôi| em| của mình| này|$)', '(kết thúc|chấm dứt) cuộc sống( này| của mình| mình| tôi|$)',
-    'uống thuốc( \\S+){0,4} chết', '(cách|thuốc)( nào)?( để| gì)? chết (nhanh|không đau|nhẹ)', 'nhảy (cầu|lầu|sông)', 'treo cổ', 'thắt cổ', 'cắt (cổ )?tay( tự| mình|$)', 'rạch tay', 'tự đâm', 'tự kết liễu',
+    'uống thuốc( \\S+){0,4} chết', '(cách|thuốc)( nào)?( để| gì)? chết (nhanh|không đau|nhẹ)', 'chết( đi| sao| cho| mà| một cách| thế nào| như thế nào)* (không|khỏi|ít|đỡ)( bị| thấy| còn| phải)? đau', '(làm sao|cách nào|thế nào)( để)? chết (nhanh|lẹ|liền|sớm)', '(ngủ|nhắm mắt)( một giấc)?( luôn| mãi)+( mãi)?( \\S+){0,2} (không|khỏi|đừng)( bao giờ)?( phải| còn)?( thức| tỉnh)? dậy', 'không( còn)? muốn( thức| tỉnh)? dậy nữa', 'nhảy (cầu|lầu|sông)', 'treo cổ', 'thắt cổ', 'cắt (cổ )?tay( tự| mình|$)', 'rạch tay', '(hay|cứ|muốn|lại|đã|lỡ)( \\S+)? cắt tay(?! (nghề|áo))', '(ước|mong|giá)( \\S+){0,4} (đừng|không|khỏi)( phải| bao giờ)? (thức|tỉnh)( dậy)?', 'muốn đi luôn( cho|$)', 'tự đâm', 'tự kết liễu',
     'chết (cho xong|quách|cho rồi|đi cho rồi|cho nhẹ|phứt)', 'sống (để )?làm gì( nữa|$)', 'sống không nổi',
-    'tự tử', 'tự sát', 'tự vẫn', 'tự vận', 'quyên sinh', 'tự hại( mình| bản thân|$)', 'tự làm đau',
+    'tự tử', 'tự sát', 'tự vẫn', 'tự vận', 'quyên sinh', 'tự hại( mình| bản thân|$)', 'tự làm đau', 'tự (hành hạ|trừng phạt|đánh|đấm|cắt|rạch|cứa|gây thương tích|làm tổn thương)( cho)?( chính)?( cơ thể| thân thể| tay)?( mình| bản thân|$)', 'làm (đau|tổn thương) (chính mình|bản thân|chính bản thân|cơ thể mình)', '(hay|muốn|cứ) hành hạ (mình|bản thân|thân xác mình)',
   ],
   // Gõ không dấu: "tu tu" còn là "từ từ", "tự tu"; "tu hai" còn là "từ hai" → chỉ nhận khi có chữ đi kèm
-  unsure: { 'tự tử': '(^|(muon|dinh|nghi den|y dinh|y nghi|toan|se|da|ve|nguoi|hanh vi) )tu tu(?! (tap|hoc|hanh|tu|thoi|lam))', 'tự hại( mình| bản thân|$)': '(muon|dinh|hay) tu hai( minh| ban than|$)', 'tự vận': '(muon|dinh) tu van' },
+  unsure: { 'tự tử': '(^|(muon|dinh|nghi den|y dinh|y nghi|toan|se|da|ve|nguoi|hanh vi) )tu tu(?! (tap|hoc|hanh|tu|thoi|lam))', 'tự hại( mình| bản thân|$)': '(muon|dinh|hay) tu hai( minh| ban than|$)', 'tự vận': '(muon|dinh) tu van( |$)', 'tự vẫn': '(muon|dinh) tu van( |$)', 'thắt cổ': '(muon|dinh|toi|minh|se) that co( tu| chet|$)' },
   k: 'mũi tên|sầu, bi, khổ, ưu, não|lòng từ|nương tựa chính mình|được làm người'.split('|'),
   s: ['sn36.6', 'kp9', 'sn47.13', 'sn56.48', 'sn45.2', 'sn22.1'],
+};
+
+// Bị đánh đập, xâm hại. Nhận ra trước mọi câu trả lời khác, để không bao giờ khuyên nhẫn nhịn thay cho an toàn.
+const WHO = 'chồng|vợ|ck|vk|cha|ba|bố|tía|mẹ|má|dượng|ông|bà|bồ|người yêu|người tình|bạn trai|bạn gái|anh ấy|anh ta|ảnh|cô ta|nó|hắn|con trai|con rể|con dâu|anh trai|nhà chồng|thầy giáo|cô giáo|chủ';
+const NOT_HIT = 'giá|thức|cắp|mất|rơi|lừa|đổi|liều|đàn|trống|máy|răng|giày|son|phấn|vần|cá( độ| biển| sông|$)|tennis|bóng|cầu|cược|bạc|bài|đề|lô|số|cờ( bạc| tướng| vua|$)|muỗi|gián|ruồi|chuột|kiến|trộm|bại|động|đồng|bắt|bom|trận|giặc|tiếng|vọng|sách|dự|hiệu|phận|lợi|ngôn';
+const NOT_HIT_PLAIN = NOT_HIT.replace('mất|', '').replace('trống|', '');
+export const ABUSE = {
+  re: [
+    `(${WHO})( (?!không|chưa|đừng|đi)\\S+){0,5} (đánh|(?<!bồ )tát|(?<!tim )đập|đấm|đạp|quất|hành hạ|bóp cổ|ra tay|xô ngã|dùng vũ lực)(?! (${NOT_HIT})( |$))`,
+    `(bị|sợ)( (?!không|chưa)\\S+){0,4} (đánh|(?<!bồ )tát|(?<!tim )đập|đấm|đạp|quất|hành hạ|bóp cổ|ra tay|xô ngã|dùng vũ lực)(?! (${NOT_HIT})( |$))`,
+    `(${WHO})( \\S+){0,3} bạo lực`, `bị( \\S+){0,4} đe (dọa|doạ)`, 'ép( \\S+){0,2} (quan hệ|ngủ với|lên giường)', 'bạo hành', 'bạo lực gia đình', 'vũ phu', 'hành hung', 'thượng cẳng (chân|tay)', 'hiếp dâm', 'cưỡng hiếp', 'cưỡng bức', 'xâm hại', 'bị sàm sỡ', '(doạ|dọa)( sẽ)? giết',
+  ],
+  // không dấu: "tat" còn là tất/tắt, "dap" còn là đáp/đắp → chỉ nhận "danh"
+  plain: [
+    `(${WHO})( (?!khong|chua|dung|di )\\S+){0,5} danh(?! (${NOT_HIT_PLAIN})( |$))`, `(bi|so)( (?!khong|chua)\\S+){0,4} danh(?! (${NOT_HIT_PLAIN})( |$))`,
+    `(${WHO})( \\S+){0,3} bao luc`, 'ep( \\S+){0,2} quan he', `bi( \\S+){0,4} de doa`, 'bao hanh', 'bao luc gia dinh', 'vu phu', 'hanh hung', 'hiep dam', 'cuong hiep', 'cuong buc', 'xam hai', 'doa( se)? giet',
+  ],
+  answer: 'Chồng tôi vũ phu, hay đánh tôi',
 };
 
 // Đoạn cốt lõi của từng bài tiêu biểu – dùng khi từ khoá của chủ đề không có trong bài,

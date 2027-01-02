@@ -2,7 +2,7 @@
 //   1. Cắt kinh thành đoạn ngắn (~60–150 chữ), đánh số từng chữ.
 //   2. Phân tích câu hỏi: ý định, chủ đề, từ khoá → danh sách cụm từ cần tìm trong kinh.
 //   3. Quét toàn bộ kinh một lượt, chấm điểm từng đoạn, gộp đoạn trùng lặp.
-import { TOPICS, CRISIS, POINT, COMPOUNDS, NOT_DEATH } from './topics.js';
+import { TOPICS, CRISIS, ABUSE, POINT, COMPOUNDS, NOT_DEATH } from './topics.js';
 import { GLOSSARY } from './glossary.js';
 import { ANSWERS } from './answers.js';
 import { SYNONYMS } from './synonyms.js';
@@ -49,6 +49,12 @@ const CRISIS_RE = CRISIS.re.map((r) => [
 export function isCrisis(q) {
   const t = words(q.toLowerCase()).join(' '), plain = !hasMarks(t);
   return CRISIS_RE.some(([a, b]) => (plain ? b : a).test(t));
+}
+const ABUSE_RE = [ABUSE.re.map((r) => new RegExp(`(^| )(${r})`)), ABUSE.plain.map((r) => new RegExp(`(^| )(${strip(r)})`))];
+/** Người hỏi, hoặc người thân của họ, có thể đang bị đánh đập, xâm hại? */
+export function isAbuse(q) {
+  const t = words(q.toLowerCase()).join(' ');
+  return ABUSE_RE[hasMarks(t) ? 0 : 1].some((r) => r.test(t));
 }
 // Một âm tiết tiếng Việt viết không dấu, như "tu", "tham", "ma"
 const SYLLABLE = /^[bcdghklmnpqrstvx]{0,3}[aeiouy]{1,3}(c|ch|m|n|ng|nh|p|t)?$/;
@@ -174,7 +180,7 @@ export class Engine {
     };
     const claim = (i, n) => { for (let j = i; j < i + n; j++) used[j] = true; };
 
-    const crisis = isCrisis(q);
+    const crisis = isCrisis(q), abuse = isAbuse(q);
 
     const intents = [];
     for (const [it, keys] of trig.intents) {
@@ -221,7 +227,7 @@ export class Engine {
     if (run.length) runs.push(run);
 
     return {
-      q, plain, crisis, intents,
+      q, plain, crisis, abuse, intents,
       topics: [...topics].map(([t, m]) => ({ t, ...m })).sort((a, b) => a.at - b.at),
       runs: runs.map((r) => r.map((i) => list[i])),
       words: list,
@@ -521,7 +527,9 @@ export class Engine {
     let answer = null, near = [];
     if (!a.crisis && !opts.book && a.words.length) {
       const m = this.matchAnswers(a.q, a.plain);
-      if (ANSWERS[opts.pick]) m.unshift({ i: opts.pick, q: ANSWERS[opts.pick].q[0], sim: 1 });      // AI đã chọn mục
+      const safe = a.abuse ? ANSWERS.findIndex((x) => x.q[0] === ABUSE.answer) : -1;
+      if (safe >= 0) m.splice(0, m.length, { i: safe, q: ANSWERS[safe].q[0], sim: 1 });      // an toàn trước, không xét mục nào khác
+      else if (ANSWERS[opts.pick]) m.unshift({ i: opts.pick, q: ANSWERS[opts.pick].q[0], sim: 1 });      // AI đã chọn mục
       if (m[0]?.sim >= 0.5 && (m[0].sim > 0.85 || m[0].sim - (m[1]?.sim || 0) >= 0.05)) {      // hai mục ngang nhau thì để người hỏi chọn
         const e = ANSWERS[m[0].i];
         answer = { gist: e.y, q: m[0].q, sim: m[0].sim };
@@ -529,7 +537,7 @@ export class Engine {
           x, sutta: this.byId.get(x.u), answer: true, like: [], more: [], key: '', hi: [{ ids: this.compile(text, false), w: 1, plain: false }],
         }));
         const have = new Set(picked.map((p) => p.x.u));
-        out.splice(0, out.length, ...picked, ...out.filter((r) => !have.has(r.sutta.u)).slice(0, limit));
+        out.splice(0, out.length, ...picked, ...(a.abuse ? [] : out.filter((r) => !have.has(r.sutta.u)).slice(0, limit)));
       }
       near = m.filter((x, k) => (answer ? x.i !== m[0].i && x.sim >= 0.45 : x.sim >= 0.22 || (x.sim >= 0.17 && x.shared > 1))).slice(0, 3).map((x) => ANSWERS[x.i].q.includes(x.q) ? x.q : ANSWERS[x.i].q[0]);
     }
@@ -550,8 +558,8 @@ export class Engine {
       analysis: a, results: out, answer, near, weak, exact, suttaCount,
       groups: groups.filter((g, i) => gw[i]), missing: groups.filter((g, i) => !gw[i]).map((g) => g.n),
       terms: phrases.filter((p, i) => hits[i].size), titles: a.crisis ? [] : this.byTitle(a),
-      crisis: a.crisis,
-      treatise: !a.crisis && !opts.book && !weak && treatise > max * 0.3,      // Thanh Tịnh Đạo cũng bàn về điều này
+      crisis: a.crisis, abuse: a.abuse,
+      treatise: !a.crisis && !a.abuse && !opts.book && !weak && treatise > max * 0.3,      // Thanh Tịnh Đạo cũng bàn về điều này
     };
   }
 

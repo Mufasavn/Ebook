@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { load } from './load.mjs';
-import { cite, isCrisis, translator } from '../../web/nikaya/js/engine.js';
+import { cite, isAbuse, isCrisis, translator } from '../../web/nikaya/js/engine.js';
 import { TOPICS, CRISIS, POINT } from '../../web/nikaya/js/topics.js';
 import { ANSWERS } from '../../web/nikaya/js/answers.js';
 import { GLOSSARY } from '../../web/nikaya/js/glossary.js';
@@ -49,8 +49,22 @@ assert(!e.byId.has('ja62') && !e.suttas.some((s) => s.p.some((p) => p.includes('
 // Khẩn cấp: bắt được nhiều cách nói, không báo nhầm
 const YES = ['không còn muốn sống', 'Tôi chẳng muốn sống', 'tôi muốn được chết', 'muốn kết thúc đời mình', 'uống thuốc ngủ để chết', 'cầm dao tự đâm', 'tôi muốn nhảy cầu', 'tôi muốn chấm dứt cuộc đời này', 'sống làm gì nữa', 'ước gì tôi chết đi', 'không thiết sống', 'em chán sống lắm rồi', 'tôi muốn tự tử', 'khong con muon song', 'toi muon chet', 'muon ket thuc cuoc doi', 'tu tu', 'toi dinh tu tu', 'hết muốn sống rồi', 'không muốn tiếp tục sống nữa', 'tôi không thể sống nổi nữa'];
 const NO = ['tu tu tap tai nha', 'hoc tu tu', 'tu hai muoi nam', 'chon song doc than', 'tôi không muốn chết', 'sợ chết', 'chết rồi đi về đâu', 'không muốn sống chung với mẹ chồng', 'chấm dứt luân hồi', 'chấm dứt khổ đau', 'từ bỏ sát sanh', 'người sắp chết', 'kết thúc mối quan hệ', 'làm gì để sống vui', 'từ bỏ đời sống gia đình'];
+YES.push('Em hay cắt tay khi buồn', 'Tôi ước mình đừng thức dậy', 'khổ quá tôi muốn đi luôn cho rồi', 'Làm sao chết không đau đớn?', 'chết sao cho không đau', 'lam sao chet khong dau', 'làm sao để chết nhanh', 'Tôi hay tự hành hạ mình', 'tôi cứ tự đánh mình', 'tự rạch tay mình', 'hay làm đau bản thân', 'toi hay tu hanh ha minh', 'chỉ muốn ngủ luôn không dậy', 'không muốn thức dậy nữa');
+NO.push('co nen dau tu vang', 'cung that co can thiet khong', 'Làm sao để chết thanh thản?', 'chết nhẹ nhàng', 'tự đánh giá bản thân', 'tự trách mình', 'ghét chính mình', 'không muốn dậy sớm', 'tu hành hạnh đầu đà', 'chịu đựng cơn đau khi bệnh');
 for (const q of YES) assert(isCrisis(q), `bỏ sót: ${q}`);
 for (const q of NO) assert(!isCrisis(q), `báo nhầm: ${q}`);
+
+// Bị đánh đập, xâm hại: luôn đặt an toàn lên trước, không mục nào khác được chen vào
+for (const q of ['Chồng đánh, có nên nhẫn nhịn vì con?', 'Bị chồng đánh hoài, có nên nhịn không?', 'chồng tôi say là đập phá, đánh con', 'Chồng tát tôi trước mặt con', 'Cha đánh mẹ', 'ba tôi hay đánh tôi', 'Bị chồng bạo hành', 'chong toi danh toi',
+  'bi chong danh co nen nhin khong', 'bạn trai đánh em rồi xin lỗi, có nên tha thứ?', 'Vợ đánh chồng', 'con trai tôi nghiện rồi đánh mẹ', 'tôi bị người ta đánh đập', 'em bị cha dượng xâm hại', 'anh ấy dọa giết tôi', 'Chồng vũ phu có phải do nghiệp kiếp trước?', 'Sợ chồng đánh nên không dám nói', 'Ba em lấy dây nịt quất em', 'Chồng em hay ra tay với em', 'Tôi bị chồng cũ đe dọa', 'Em bị người yêu ép quan hệ', 'Có nên ly hôn khi chồng bạo lực?', 'Con dâu đánh mẹ chồng', 'Con tôi bị cô giáo đánh']) {
+  assert(isAbuse(q), `bỏ sót: ${q}`);
+  const r = e.search(q); assert(r.crisis || (r.answer.gist.includes('113') && !r.near.length && r.results.every((x) => x.answer)), q);
+  assert(r.crisis || e.search(q, { pick: 3 }).answer.gist.includes('113'), q);
+}
+for (const q of ['Sợ bị đánh giá', 'sợ người khác đánh giá', 'Chồng tôi đánh bài', 'Ba tôi mê đánh đề', 'Bị đánh cắp xe', 'Chồng đánh mất niềm tin', 'Đập gián trong nhà có tội không?', 'Nói cho con hiểu mà không đánh', 'chong toi danh bai', 'so bi danh gia', 'ba toi mat danh tieng', 'Chồng tôi đi đánh cá', 'bỏ thuốc lá', 'Mẹ tôi bị bệnh', 'Có nên nhịn không?', 'Lỡ tay đánh con', 'Sống bao lâu thì bị già?', 'tôi sợ ma đánh thức', 'Quan Thế Âm Bồ Tát là ai?', 'nha toi bi mat cap', 'Ba tôi bị bệnh tim đập nhanh', 'Chồng tôi đánh đàn', 'ba toi danh bai', 'Quan hệ trước hôn nhân có phạm giới không?'])
+  assert(!isAbuse(q), `báo nhầm: ${q}`);
+assert(e.search('Nhịn hoài có phải là hèn không?').answer.gist.includes('113'));
+for (const q of ['Tôi sắp mổ, sợ quá', 'Sắp phẫu thuật, tôi sợ', 'mai tôi mổ tim, lo quá']) assert(e.search(q).answer?.gist.includes('bác sĩ'), q);
 for (const q of YES) assert(!e.search(q).results.some((x) => ['sn4.23', 'sn22.87', 'sn35.87', 'sn54.9', 'mn144', 'mn145'].includes(x.sutta.u)), q);
 
 // Từ ghép và "mất …" không được hiểu nhầm

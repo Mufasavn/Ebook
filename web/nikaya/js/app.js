@@ -5,7 +5,7 @@ import { ANSWERS } from './answers.js';
 import { CLARIFY, LINKS, dailyVerse } from './guide.js';
 
 const view = document.getElementById('view');
-const VERSION = '1.8';
+const VERSION = '1.9';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = {
   get(k, d) { try { const v = localStorage.getItem('nikaya.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -147,8 +147,10 @@ function hitCard(r, i, terms) {
     ${r.like.length ? `<div class="like">Lời tương tự ở: ${r.like.slice(0, 5).map((u) => `<a href="${go(u)}">${code(E.byId.get(u))}</a>`).join('')}${r.like.length > 5 ? `và ${r.like.length - 5} bài khác` : ''}</div>` : ''}
   </article>`;
 }
-const CRISIS_NOTE = `<div class="note warn"><p><b>Nếu bạn đang nghĩ đến việc kết thúc đời mình, xin đừng ở một mình lúc này.</b></p>
+const CRISIS_NOTE = `<div class="note warn"><p><b>Nếu bạn đang nghĩ đến việc kết thúc đời mình hoặc làm đau chính mình, xin đừng ở một mình lúc này.</b></p>
   <p>Hãy gọi ngay cho một người thân bạn tin, hoặc gọi cấp cứu <a href="tel:115">115</a>, hoặc đến cơ sở y tế gần nhất. Cơn đau này có người giúp được bạn.</p></div>`;
+const ABUSE_NOTE = `<div class="note warn"><p><b>Nếu bạn hoặc ai đó đang bị đánh đập, xâm hại: an toàn là trước hết.</b></p>
+  <p>Hãy rời đến nơi an toàn, báo cho người bạn tin, và gọi công an <a href="tel:113">113</a>. Bị thương thì gọi cấp cứu <a href="tel:115">115</a>. Nếu là trẻ em, gọi tổng đài bảo vệ trẻ em <a href="tel:111">111</a>. Bị hại không phải là lỗi của bạn.</p></div>`;
 
 function results(q, opts = {}) {
   aiJob?.abort(); aiJob = null;
@@ -160,15 +162,15 @@ function results(q, opts = {}) {
   const words = [...new Set(r.terms.filter((t) => t.w >= 0.7).map((t) => t.text))];
   const quiet = r.analysis.topics.length === 0;
   view.innerHTML = `${askBox(q, true)}
-    ${r.crisis ? CRISIS_NOTE : ''}
+    ${r.crisis ? CRISIS_NOTE : ''}${r.abuse ? ABUSE_NOTE : ''}
     ${names.length && !r.crisis ? `<div class="understood">${quiet ? 'Tìm theo chữ' : 'Câu hỏi về'}: ${names.join(', ')}${how.length ? ` <span class="soft">(${how.join(', ')})</span>` : ''}
       ${r.exact ? `<div class="soft small">Cụm “${esc(q)}” có ${r.exact.times.toLocaleString('vi')} lần trong ${r.exact.suttas.toLocaleString('vi')} bài kinh.</div>` : ''}
       <details><summary>Những từ đã tìm trong kinh</summary><div class="small soft">${esc(words.join(', '))}</div></details></div>` : ''}
     ${r.weak ? `<div class="note warn"><p><b>${r.results.length ? 'Chưa thấy lời kinh trả lời rõ câu này.' : 'Không tìm thấy trong kinh.'}</b></p><p>${r.results.length ? 'Dưới đây chỉ là những đoạn có chữ gần giống, có thể không liên quan. ' : ''}Hãy thử hỏi bằng từ khác, hoặc ${store.get('key', '') ? 'bấm nhờ AI bên dưới' : 'hỏi ngắn hơn'}.</p></div>` : ''}
-    <div id="gist">${gistBox(r)}</div>${clarifyBox(r)}${r.answer && clarifyBox(r) ? '' : nearBox(r)}${r.crisis ? '' : glossCards(q)}
+    <div id="gist">${gistBox(r)}</div>${clarifyBox(r)}${r.answer && clarifyBox(r) ? '' : nearBox(r)}${r.crisis || r.abuse ? '' : glossCards(q)}
     <div id="ai"></div>
     ${r.titles.length ? `<div class="group">Bài kinh có tên này</div><ul class="list">${r.titles.map((s) => `<li><a href="${go(s.u)}"><span class="grow">${esc(title(s))}</span><span class="end">${code(s)}</span></a></li>`).join('')}</ul>` : ''}
-    ${r.crisis || (!r.results.length && !opts.book) ? '' : `<div class="filters" role="group" aria-label="Lọc theo bộ kinh">${[['', 'Tất cả'], ...Object.entries(BOOKS).map(([k, b]) => [k, b.abbr])].map(([k, n]) => `<button data-book="${k}" aria-pressed="${(opts.book || '') === k}">${n}</button>`).join('')}</div>`}
+    ${r.crisis || r.abuse || (!r.results.length && !opts.book) ? '' : `<div class="filters" role="group" aria-label="Lọc theo bộ kinh">${[['', 'Tất cả'], ...Object.entries(BOOKS).map(([k, b]) => [k, b.abbr])].map(([k, n]) => `<button data-book="${k}" aria-pressed="${(opts.book || '') === k}">${n}</button>`).join('')}</div>`}
     ${!r.results.length && opts.book ? '<p class="soft">Bộ này không có đoạn nào phù hợp.</p>' : ''}
     <div id="hits"></div><div id="tail"></div>`;
   wireAsk();
@@ -177,7 +179,7 @@ function results(q, opts = {}) {
   drawHits(0);
   aiPanel();
 }
-const sameAsk = (r) => bare(r.answer.q).toLowerCase() === bare(r.analysis.q).toLowerCase();
+const sameAsk = (r) => r.abuse || bare(r.answer.q).toLowerCase() === bare(r.analysis.q).toLowerCase();
 const gistBox = (r) => (r.answer ? `<div class="gist">${sameAsk(r) ? '' : `<p class="small soft">App hiểu bạn hỏi: “${esc(r.answer.q)}”</p>`}<b>Ý chính</b><p>${esc(r.answer.gist)}</p><span class="small soft">App tóm lược, không phải lời kinh. Xin đọc các đoạn kinh bên dưới.</span></div>` : '');
 /** Những câu gần nghĩa đã có lời kinh chọn sẵn */
 function nearBox(r) {
@@ -187,7 +189,7 @@ function nearBox(r) {
 /** Câu hỏi còn chung chung → hỏi lại bằng vài lựa chọn cụ thể */
 function clarifyBox(r) {
   const a = r.analysis;
-  if (r.crisis || a.topics.length !== 1 || a.words.length > 7 || a.runs.length) return '';
+  if (r.crisis || r.abuse || a.topics.length !== 1 || a.words.length > 7 || a.runs.length) return '';
   const c = CLARIFY[a.topics[0].t.n];
   if (!c || c[1].some(([, q]) => q.toLowerCase() === a.q.toLowerCase())) return '';
   return `<div class="clarify"><p>${esc(c[0])} <span class="soft">Chọn để tìm sát hơn.</span></p><div>${c[1].map(([n, q]) => `<a href="${esc(askHref(q))}">${esc(n)}</a>`).join('')}</div></div>`;
@@ -237,7 +239,7 @@ function drawHits(from) {
 // ── AI ──
 function aiPanel() {
   const box = view.querySelector('#ai'), { r } = last;
-  if (r.crisis || last.book) return;
+  if (r.crisis || r.abuse || last.book) return;
   if (last.answer) { box.innerHTML = last.answer; return; }
   if (!store.get('key', '')) return;
   box.innerHTML = '<button class="btn quiet" data-act="ai" style="width:100%;margin:12px 0 0">Nhờ AI tóm tắt từ các lời kinh này</button>';
