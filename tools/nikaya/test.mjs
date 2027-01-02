@@ -4,6 +4,7 @@ import { load } from './load.mjs';
 import { cite, isCrisis, translator } from '../../web/nikaya/js/engine.js';
 import { TOPICS, CRISIS, POINT } from '../../web/nikaya/js/topics.js';
 import { GLOSSARY } from '../../web/nikaya/js/glossary.js';
+import { CLARIFY, DAILY, LINKS, dailyVerse } from '../../web/nikaya/js/guide.js';
 import { verify } from '../../web/nikaya/js/ai.js';
 
 const e = await load();
@@ -76,6 +77,29 @@ assert(!e.search('tôi muốn chết', { book: 'vt' }).results.some((x) => x.sut
 assert.match(cite(e.byId.get('vt9a'), ['11. Bởi vậy']), /Thanh Tịnh Đạo, Chương IX, đoạn 11$/);
 assert.match(translator(e.byId.get('vt9a')), /Trí Hải/); assert.match(translator(e.byId.get('mn10')), /Minh Châu/);
 assert.equal(e.search('thanh tịnh đạo 9').ref.u, 'vt9a');
+
+// Hỏi lại: tên chủ đề có thật, mỗi lựa chọn ra kết quả rõ và khác nhau
+for (const [n, [, opts]] of Object.entries(CLARIFY)) {
+  assert(TOPICS.some((t) => t.n === n), n);
+  const tops = new Set();
+  for (const [label, q] of opts) {
+    const r = e.search(q);
+    assert(!r.weak && !r.crisis && r.analysis.topics.length, `${n} → ${q}`);
+    tops.add(r.results.slice(0, 3).map((x) => x.sutta.u).join());
+    if (process.env.SHOW) console.log(n, '|', label, '→', r.analysis.topics.map((x) => x.t.n).join(' + '), '|', r.results.slice(0, 4).map((x) => x.sutta.u).join(' '));
+  }
+  assert(tops.size >= opts.length - 1, `${n}: các lựa chọn cho kết quả trùng nhau`);
+}
+// Kệ mỗi ngày: có thật, không lặp trong một vòng
+for (const k of DAILY) assert(e.byRef('pháp cú ' + k)?.s, `kệ ${k}`);
+assert.equal(new Set(DAILY.map((_, i) => dailyVerse(new Date(2027, 0, 1 + i)))).size, DAILY.length);
+// Nối kinh với luận
+for (const l of LINKS) {
+  const vt = e.byId.get(l.vt); assert(vt, l.vt);
+  assert(!l.head || vt.p.includes('# ' + l.head), `${l.vt}: không có mục "${l.head}"`);
+  for (const u of l.suttas) assert(e.byId.has(u), `${l.name}: ${u}`);
+}
+assert(!e.byId.get('vt17d').p.some((p) => /BẢNG|^# DỤC/.test(p)), 'bảng 89 tâm phải bỏ');
 
 // Câu hỏi thật → bài kinh phải nằm trong 5 kết quả đầu
 const cases = {

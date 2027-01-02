@@ -52,6 +52,7 @@ web/nikaya/            App (HTML/CSS/JS thuần)
   js/engine.js         Phân tích câu hỏi, tìm và xếp hạng đoạn kinh
   js/topics.js         Bảng chủ đề, từ khoá, bài kinh tiêu biểu
   js/glossary.js       Giải nghĩa từ khó (chú thích của app)
+  js/guide.js          Hỏi lại khi câu hỏi chung, kệ mỗi ngày, nối kinh ↔ Thanh Tịnh Đạo
   js/ai.js             Gọi Gemini và kiểm tra dẫn nguồn
   data/                Lời kinh
 tools/nikaya/

@@ -39,7 +39,7 @@ def body(cache, f):
     """Các đoạn thuộc nội dung của một trang, chưa đổi chữ"""
     ps = page(cache, f)[3:]
     end = next(i for i, x in enumerate(ps) if x.startswith('01a |'))
-    if f == 'ttd-17d': end = [i for i, x in enumerate(ps) if 'ooOoo' in x][1]       # sau đó là bảng 89 tâm
+    if f == 'ttd-17d': end = next(i for i, x in enumerate(ps) if x.startswith('Bảng I'))       # sau đó là bảng 89 tâm
     return ps[:end]
 
 

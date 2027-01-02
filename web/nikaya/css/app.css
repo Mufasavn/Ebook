@@ -138,3 +138,14 @@ ol.steps { padding-left: 22px; margin: 8px 0 12px; } ol.steps li { margin: 4px 0
 .dict > div { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .dict dt { font-weight: 600; } .dict dt i { font-weight: 400; color: var(--soft); font-size: 14px; }
 .dict dd { margin: 2px 0 0; }
+
+/* Hỏi lại, nối kinh – luận, sổ tay */
+.clarify { margin: 14px 0; } .clarify p { margin: 0 0 8px; font-weight: 600; } .clarify p span { font-weight: 400; }
+.clarify div { display: flex; flex-wrap: wrap; gap: 8px; }
+.clarify a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 15px; border-radius: 14px; background: var(--leaf-bg); color: var(--leaf); font-weight: 600; font-size: 15px; }
+.related { margin-top: 6px; } .related summary { color: var(--leaf); font-weight: 600; font-size: 15px; min-height: 44px; }
+.filters .n { opacity: .7; font-size: 13px; margin-left: 3px; }
+#daily .hit { margin-top: 8px; }
+.field { width: 100%; min-height: 48px; font-size: 17px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--bg); padding: 0 14px; margin-top: 4px; }
+.checks label { display: flex; align-items: center; gap: 12px; min-height: 46px; font-size: 17px; overflow-wrap: anywhere; }
+.checks input { width: 22px; height: 22px; accent-color: var(--leaf); flex: none; }
