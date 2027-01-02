@@ -1,17 +1,40 @@
 import { Engine, bare, BOOKS, cite, place, title, code, translator } from './engine.js';
 import * as AI from './ai.js';
+import { clean } from './guard.js';
 import { GLOSSARY } from './glossary.js';
 import { ANSWERS } from './answers.js';
 import { CLARIFY, LINKS, dailyVerse } from './guide.js';
 
 const view = document.getElementById('view');
-const VERSION = '1.9';
+const VERSION = '2.0';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const isMark = (x) => !!x && typeof x === 'object' && typeof x.u === 'string' && (x.whole === true || [x.a, x.b].every(Number.isInteger)) && (x.note === undefined || typeof x.note === 'string') && (x.in === undefined || Array.isArray(x.in));
+const isText = (v) => typeof v === 'string', texts = (v) => Array.isArray(v) && v.every(isText);
+const FORM = {
+  saved: Array.isArray, recent: texts, books: texts, key: isText, gloss: (v) => typeof v === 'boolean', theme: (v) => ['auto', 'light', 'dark'].includes(v),
+  fs: (v) => v >= 10 && v <= 60, reading: (v) => v === null || (typeof v.u === 'string' && Number.isInteger(v.p)),
+};
 const store = {
-  get(k, d) { try { const v = localStorage.getItem('nikaya.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  // dữ liệu sai kiểu (hỏng, hoặc bị sửa từ nơi khác) thì dùng mặc định, và giữ lại một bản để còn cứu được
+  get(k, d) {
+    let raw = null;
+    try {
+      raw = localStorage.getItem('nikaya.' + k);
+      if (raw === null) return d;
+      const v = JSON.parse(raw);
+      if (FORM[k](v)) {
+        const ok = k === 'saved' ? v.filter(isMark) : v;
+        if (ok !== v && ok.length !== v.length) localStorage.setItem('nikaya.hong.' + k, raw);
+        return ok;
+      }
+    } catch { /* hỏng */ }
+    try { if (raw) localStorage.setItem('nikaya.hong.' + k, raw); } catch { /* đầy */ }
+    return d;
+  },
   set(k, v) { try { localStorage.setItem('nikaya.' + k, JSON.stringify(v)); return true; } catch { toast('Máy không cho lưu dữ liệu'); return false; } },
 };
-let E = null, last = null, aiJob = null;
+let E = null, last = null, aiJob = null, tempKey = '';
+const getKey = () => tempKey || store.get('key', '');
 
 // ── Tiện ích ──
 let tt;
@@ -241,18 +264,20 @@ function aiPanel() {
   const box = view.querySelector('#ai'), { r } = last;
   if (r.crisis || r.abuse || last.book) return;
   if (last.answer) { box.innerHTML = last.answer; return; }
-  if (!store.get('key', '')) return;
+  if (!getKey()) return;
   box.innerHTML = '<button class="btn quiet" data-act="ai" style="width:100%;margin:12px 0 0">Nhờ AI tóm tắt từ các lời kinh này</button>';
 }
 async function runAI() {
-  const key = store.get('key', ''), q = last.q, job = aiJob = new AbortController();
+  if (last.r.crisis || last.r.abuse) return;
+  const key = getKey(), q = last.q, job = aiJob = new AbortController();
   const live = () => aiJob === job && last?.q === q && view.querySelector('#ai');
   const say = (h) => { const b = live(); if (b) b.innerHTML = h; };
   const fail = (e) => { if (e.name !== 'AbortError') say(`<div class="note warn"><p>${esc(e instanceof AI.AIError ? e.message : 'AI gặp lỗi, hãy thử lại sau.')}</p><button class="more" data-act="ai">Thử lại</button></div>`); };
   try {
+    const sent = AI.prepare(q);
     say('<div class="ai" aria-live="polite"><p class="soft" style="margin:0">AI đang tìm thêm lời kinh liên quan…</p></div>');
     if (!last.extra) {
-      const { phrases: extra, pick } = await AI.expand(key, q, job.signal, ANSWERS.map((a) => a.q[0]));
+      const { phrases: extra, pick } = await AI.expand(key, sent, job.signal, ANSWERS.map((a) => a.q[0]));
       if (!live()) return;
       if (extra.length || pick !== undefined) {       // chỉ vẽ lại danh sách đoạn kinh, không đụng tới ô hỏi người dùng có thể đang gõ
         last = { ...last, extra, pick, r: E.search(q, { extra, pick, limit: 40 }), shown: 8 };
@@ -263,11 +288,11 @@ async function runAI() {
     say('<div class="ai" aria-live="polite"><p class="soft" style="margin:0">AI đang đọc các đoạn kinh…</p></div>');
     const src = last.r.results.slice(0, 10).map((x) => ({ cite: cite(x.sutta, passageOf(x.x)), text: plainText(passageOf(x.x)) }));
     if (!src.length) throw new AI.AIError('Không có đoạn kinh nào để AI dựa vào.');
-    const a = await AI.answer(key, q, src, job.signal);
+    const a = await AI.answer(key, sent, src, job.signal);
     if (!live()) return;
     if (last.shown < src.length) { const f = last.shown; last.shown = src.length; drawHits(f); }
     last.answer = `<section class="ai"><h2>AI tóm tắt</h2>${a.text.split(/\n+/).map((p) => `<p>${esc(p).replace(/\[(\d+)\]/g, '<button class="ref" data-ref="$1" aria-label="Xem đoạn kinh số $1">$1</button>')}</p>`).join('')}
-      <div class="small soft">Đây là lời của AI, có thể sai. Bấm số để đọc lời kinh gốc.</div></section>`;
+      <div class="small soft">Đây là lời của AI, có thể sai. Bấm số để đọc lời kinh gốc.${a.dropped ? ` App đã bỏ ${a.dropped} đoạn không bám vào lời kinh.` : ''}</div></section>`;
     say(last.answer);
   } catch (e) { fail(e); }
 }
@@ -505,18 +530,19 @@ function toggle(x) {
 
 // ── Cài đặt ──
 function settings() {
-  const fs = store.get('fs', 19), th = store.get('theme', 'auto'), key = store.get('key', '');
+  const fs = store.get('fs', 19), th = store.get('theme', 'auto'), key = getKey();
   view.innerHTML = `<h1>Cài đặt</h1>
     <div class="set"><span>Cỡ chữ kinh</span><div class="seg">${[[17, 'Nhỏ'], [19, 'Vừa'], [22, 'Lớn'], [26, 'Rất lớn']].map(([v, n]) => `<button data-fs="${v}" aria-pressed="${fs === v}">${n}</button>`).join('')}</div></div>
     <div class="set"><span>Màu nền</span><div class="seg">${[['auto', 'Theo máy'], ['light', 'Sáng'], ['dark', 'Tối']].map(([v, n]) => `<button data-theme="${v}" aria-pressed="${th === v}">${n}</button>`).join('')}</div></div>
     <div class="set"><span>Gạch chân từ khó</span><div class="seg">${[[true, 'Bật'], [false, 'Tắt']].map(([v, n]) => `<button data-gloss="${v}" aria-pressed="${store.get('gloss', true) === v}">${n}</button>`).join('')}</div></div>
     <p class="sutta" style="margin:10px 0 0">Như vầy tôi nghe. Một thời Thế Tôn ở xứ Kuru.</p>
     <h2>AI tóm tắt (không bắt buộc)</h2>
-    ${key ? `<p>Đang bật, khoá kết thúc bằng <b>…${esc(key.slice(-4))}</b>. Sau khi tìm, bấm “Nhờ AI tóm tắt” ở trang kết quả.</p><button class="btn quiet" data-act="delkey">Xoá khoá khỏi máy này</button>`
+    ${key ? `<p>Đang bật, khoá kết thúc bằng <b>…${esc(key.slice(-4))}</b>. ${tempKey ? 'Khoá này không lưu, đóng app là mất. ' : ''}Sau khi tìm, bấm “Nhờ AI tóm tắt” ở trang kết quả.</p><button class="btn quiet" data-act="delkey">Xoá khoá khỏi máy này</button>
+      <p class="small soft">Nghi khoá bị lộ: vào <a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">trang khoá của Google</a> xoá khoá cũ và tạo khoá mới. Không gửi khoá cho bất kỳ ai, kể cả người xưng là hỗ trợ app.</p>`
     : `<p>App tra cứu đầy đủ mà không cần AI. Nếu muốn có thêm phần tóm tắt, bạn dùng khoá Gemini miễn phí của riêng mình:</p>
       <ol class="steps"><li>Mở <a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, đăng nhập Google.</li><li>Bấm tạo khoá (Create API key), rồi chép.</li><li>Dán vào ô dưới đây.</li></ol>
-      <form id="keyform"><label class="small soft" for="key">Khoá Gemini</label><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn">Kiểm tra và bật AI</button></form>`}
-    <p class="small soft">Khoá chỉ lưu trên máy này. Chỉ khi bạn bấm nhờ AI, câu hỏi và các đoạn kinh tìm được mới gửi tới Google. Ở gói miễn phí, Google có thể dùng nội dung đó để cải thiện dịch vụ, nên đừng viết điều quá riêng tư.</p>
+      <form id="keyform"><label class="small soft" for="key">Khoá Gemini</label><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><label class="small" style="display:flex;gap:8px;align-items:center;margin:10px 0"><input id="temp" type="checkbox" style="width:20px;height:20px;flex:none"> Không lưu khoá, chỉ dùng cho lần mở app này</label><button class="btn">Kiểm tra và bật AI</button></form>`}
+    <p class="small soft">Khoá chỉ lưu trên máy này. Chỉ khi bạn bấm nhờ AI, câu hỏi và các đoạn kinh tìm được mới gửi tới Google; email, số điện thoại và dãy số dài được che trước khi gửi. Ở gói miễn phí, Google có thể dùng nội dung đó để cải thiện dịch vụ, nên đừng viết điều quá riêng tư.</p>
     <h2>Về bản kinh</h2>
     <p>Lời kinh là bản dịch của Hòa thượng Thích Minh Châu, giữ nguyên văn. Bốn bộ Trường, Trung, Tương Ưng, Tăng Chi lấy từ <a class="link" href="https://suttacentral.net" target="_blank" rel="noopener">SuttaCentral</a>; Tiểu Bộ lấy từ <a class="link" href="https://budsas.net/uni/index.htm" target="_blank" rel="noopener">BuddhaSasana</a>. Bài trong Trường Bộ, Trung Bộ có liên kết tới <a class="link" href="https://chuaphucminh.com" target="_blank" rel="noopener">Chùa Phúc Minh</a> để đối chiếu.</p>
     <p>Trường Bộ, Trung Bộ và Pháp Cú (423 kệ) có đủ. Tương Ưng Bộ có vài mục nguồn để trống; cuối Tăng Chi Bộ thiếu một loạt mục ngắn lặp lại. Tiểu Bộ chỉ gồm các tập do Hòa thượng dịch: Chuyện Thiên Cung, Chuyện Ngạ Quỷ và Chuyện Tiền Thân số 62–67 và từ số 121 là của dịch giả khác nên không đưa vào.</p>
@@ -527,8 +553,11 @@ function settings() {
     e.preventDefault();
     const inp = view.querySelector('#key'), b = e.target.querySelector('button'), k = inp.value.trim();
     if (!k) { inp.focus(); return; }
+    if (!AI.goodKey(k)) { toast('Khoá không đúng dạng. Hãy chép lại từ trang của Google.'); return; }
+    const temp = view.querySelector('#temp').checked;
     b.disabled = true; b.textContent = 'Đang kiểm tra…';
-    try { await AI.listModels(k); if (store.set('key', k)) { toast('Đã bật AI'); if (location.hash === '#/caidat') settings(); } } catch (err) {
+    try { await AI.listModels(k); if (temp) tempKey = k;
+      if (temp || store.set('key', k)) { toast('Đã bật AI'); if (location.hash === '#/caidat') settings(); } } catch (err) {
       toast(err.message); b.disabled = false; b.textContent = 'Kiểm tra và bật AI';
     }
   });
@@ -581,7 +610,7 @@ view.addEventListener('click', (e) => {
     case 'back': if (moved) history.back(); else location.replace('#/'); break;
     case 'small': case 'big': { const v = Math.min(32, Math.max(15, store.get('fs', 19) + (b.dataset.act === 'big' ? 1 : -1))); store.set('fs', v); applyLook(); break; }
     case 'keep': { const x = { u: cur, whole: true }, on = toggle(x); b.textContent = on ? 'Đã lưu bài' : 'Lưu bài'; b.setAttribute('aria-pressed', on); view.querySelector('#wholenote').innerHTML = noteHtml(x); if (!on) view.querySelector('[data-act=note-whole]').textContent = 'Ghi chú cho bài'; break; }
-    case 'delkey': store.set('key', ''); settings(); toast('Đã xoá khoá'); break;
+    case 'delkey': tempKey = ''; store.set('key', ''); settings(); toast('Đã xoá khoá'); break;
     case 'clearq': store.set('recent', []); toast('Đã xoá'); break;
   }
 });
@@ -602,7 +631,7 @@ function route() {
   document.querySelectorAll('#tabs a').forEach((x) => (x.dataset.tab === cur ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
   if (tab === 'doc') { reader(a, b, back); return; }
   if (tab === 'hoi') {
-    let q = ''; try { q = decodeURIComponent(h.slice(6)); } catch { /* địa chỉ hỏng */ }
+    let q = ''; try { q = clean(decodeURIComponent(h.slice(6))); } catch { /* địa chỉ hỏng */ }
     if (!q.trim()) { location.replace('#/'); return; }
     remember(q);
     const keep = last?.q === q && back !== undefined ? last : null;
@@ -622,6 +651,8 @@ history.replaceState({ seen: 1 }, '');
 
 // ── Khởi động ──
 async function start() {
+  // Trang lạ nhúng app vào khung để lừa bấm: không chạy
+  if (self !== top) { view.textContent = 'Để an toàn, Kinh Nikaya không chạy bên trong trang khác. Hãy mở trực tiếp app.'; document.getElementById('tabs').hidden = true; return; }
   applyLook();
   view.innerHTML = '<div class="load"><img src="icons/icon-192.png" alt=""><div>Đang mở kinh…</div><progress max="1" value="0"></progress><div class="small soft" id="lt"></div></div>';
   const bar = view.querySelector('progress');

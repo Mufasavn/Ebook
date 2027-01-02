@@ -40,7 +40,7 @@ const WORD = /[\p{L}\p{M}\p{N}]+/gu;
 const words = (s) => s.normalize('NFC').match(WORD) || [];
 const hasMarks = (s) => /[\u0300-\u036fđ]/i.test(s.normalize('NFD').replace(/Đ/g, 'đ'));
 
-const strip = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+export const strip = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 const CRISIS_RE = CRISIS.re.map((r) => [
   new RegExp(`(^| )${r.replace(/ \?\$/g, '$')}( |$)`.replace('$)( |$)', '$)')),
   new RegExp(CRISIS.unsure[r] || `(^| )${strip(r)}`),
