@@ -1,10 +1,10 @@
 // Mở app từ bản đã lưu trên máy nên mạng yếu hay mất mạng vẫn mở ngay.
 // Hai mã dưới đây là dấu vân tay của mã app và dữ liệu, do tools/nikaya/stamp.py ghi;
 // mã đổi → trình duyệt cài trọn bộ bản mới, lần mở sau dùng bản mới.
-const SHELL = 'nikaya-app-6be35724a6';
-const DATA = 'nikaya-data-82c8ce58d6';
+const SHELL = 'nikaya-app-556363d9a5';
+const DATA = 'nikaya-data-632085c375';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/app.js', 'js/engine.js', 'js/topics.js', 'js/glossary.js', 'js/ai.js', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
-const BOOKS = ['index', 'dn', 'mn', 'sn', 'an', 'kn'].map((x) => `data/${x}.json`);
+const BOOKS = ['index', 'dn', 'mn', 'sn', 'an', 'kn', 'vt'].map((x) => `data/${x}.json`);
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {

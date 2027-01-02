@@ -1,9 +1,9 @@
-import { Engine, BOOKS, cite, place, title, code } from './engine.js';
+import { Engine, BOOKS, cite, place, title, code, translator } from './engine.js';
 import * as AI from './ai.js';
 import { GLOSSARY } from './glossary.js';
 
 const view = document.getElementById('view');
-const VERSION = '1.3';
+const VERSION = '1.4';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = {
   get(k, d) { try { const v = localStorage.getItem('nikaya.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -122,14 +122,14 @@ const findSaved = (x) => store.get('saved', []).find((y) => savedKey(y) === save
 const isSaved = (x) => !!findSaved(x);
 const noteHtml = (x) => { const n = findSaved(x)?.note; return n ? `<div class="mynote"><b>Ghi chú của bạn</b>${esc(n)}</div>` : ''; };
 const noteLabel = (x) => (findSaved(x)?.note ? 'Sửa ghi chú' : 'Ghi chú');
-function copyText(x) { return `“${plainText(passageOf(x)).replace(/^—/, '')}”\n\n${cite(E.byId.get(x.u), passageOf(x))}. HT. Thích Minh Châu dịch.`; }
+function copyText(x) { return `“${plainText(passageOf(x)).replace(/^—/, '')}”\n\n${cite(E.byId.get(x.u), passageOf(x))}. ${translator(E.byId.get(x.u))}.`; }
 
 function hitCard(r, i, terms) {
   const x = hitData(r.pi), s = r.sutta;
   const memo = glossMemo();
   return `<article class="hit" id="h${i + 1}" data-pi="${r.pi}">
     <div class="sutta">${passageOf(x).map((p) => para(p, terms, '', false, memo)).join('')}</div>
-    <div class="src"><b>${esc(title(s))}</b><span>${esc(place(s, passageOf(x)))} (${code(s)})</span>${r.key ? `<span>Bài tiêu biểu về: ${esc(r.key)}</span>` : ''}</div>
+    <div class="src"><b>${esc(title(s))}</b><span>${esc(place(s, passageOf(x)))} (${code(s)})</span>${s.b === 'vt' ? '<span>Luận giải của ngài Buddhaghosa, không phải lời kinh</span>' : ''}${r.key ? `<span>Bài tiêu biểu về: ${esc(r.key)}</span>` : ''}</div>
     <div class="acts"><a href="${go(s.u, x.a)}">Đọc cả bài</a><button data-act="save" aria-pressed="${isSaved(x)}">${isSaved(x) ? 'Đã lưu' : 'Lưu'}</button><button data-act="note">${noteLabel(x)}</button><button data-act="copy" aria-label="Chép kèm nguồn">Chép</button></div><div data-note>${noteHtml(x)}</div>
     ${r.like.length ? `<div class="like">Lời tương tự ở: ${r.like.slice(0, 5).map((u) => `<a href="${go(u)}">${code(E.byId.get(u))}</a>`).join('')}${r.like.length > 5 ? `và ${r.like.length - 5} bài khác` : ''}</div>` : ''}
   </article>`;
@@ -159,6 +159,8 @@ function results(q, opts = {}) {
     ${!r.results.length && opts.book ? '<p class="soft">Bộ này không có đoạn nào phù hợp.</p>' : ''}
     <div id="hits"></div><div id="tail"></div>`;
   wireAsk();
+  const on = view.querySelector('.filters [aria-pressed=true]');
+  if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 60;
   drawHits(0);
   aiPanel();
 }
@@ -196,7 +198,8 @@ function drawHits(from) {
       }
     }
   });
-  view.querySelector('#tail').innerHTML = last.shown < r.results.length ? '<button class="btn quiet" data-act="next" style="width:100%">Xem thêm lời kinh</button>' : '';
+  view.querySelector('#tail').innerHTML = (last.shown < r.results.length ? `<button class="btn quiet" data-act="next" style="width:100%">Xem thêm ${last.book === 'vt' ? 'đoạn luận' : 'lời kinh'}</button>` : '')
+    + (r.treatise ? '<button class="more" data-book="vt" data-top style="width:100%;margin-top:8px">Xem Thanh Tịnh Đạo giảng về điều này</button>' : '');
 }
 
 // ── AI ──
@@ -235,12 +238,12 @@ async function runAI() {
 }
 
 // ── Kinh điển ──
-const DESC = { dn: '34 bài kinh dài', mn: '152 bài kinh độ dài vừa', sn: 'Kinh xếp theo 56 chủ đề', an: 'Kinh xếp theo số pháp, từ một đến mười một', kn: 'Pháp Cú, Phật Tự Thuyết, Kinh Tập, kệ các Trưởng lão, Chuyện Tiền Thân…' };
+const DESC = { dn: '34 bài kinh dài', mn: '152 bài kinh độ dài vừa', sn: 'Kinh xếp theo 56 chủ đề', an: 'Kinh xếp theo số pháp, từ một đến mười một', kn: 'Pháp Cú, Phật Tự Thuyết, Kinh Tập, kệ các Trưởng lão, Chuyện Tiền Thân…', vt: 'Ngài Buddhaghosa soạn, Ni sư Trí Hải dịch. Giảng về giới, định, tuệ' };
 function browse(b, ch) {
   const all = E.suttas.filter((s) => s.b === b);
   if (!BOOKS[b]) {
     view.innerHTML = `<h1>Kinh điển</h1><p class="soft" style="margin:0 0 10px">Bản dịch của Hòa thượng Thích Minh Châu. <a class="link" href="#/tudien">Giải nghĩa từ khó</a></p>
-      <ul class="list">${Object.entries(BOOKS).map(([k, x]) => `<li><a href="#/kinh/${k}"><span class="grow"><b>${x.name}</b><br><span class="soft small">${DESC[k]}</span></span><span class="end">${E.suttas.filter((s) => s.b === k).length} mục</span></a></li>`).join('')}</ul>`;
+      <ul class="list">${Object.entries(BOOKS).map(([k, x]) => `${x.treatise ? '</ul><div class="group">Luận giải (không phải lời kinh)</div><ul class="list">' : ''}<li><a href="#/kinh/${k}"><span class="grow"><b>${x.name}</b><br><span class="soft small">${DESC[k]}</span></span><span class="end">${E.suttas.filter((s) => s.b === k).length} mục</span></a></li>`).join('')}</ul>`;
     return;
   }
   const chaps = [...new Set(all.map((s) => s.c))];
@@ -275,7 +278,7 @@ function reader(u, p, back) {
     <div class="acts"><button data-act="keep" aria-pressed="${isSaved(whole)}">${isSaved(whole) ? 'Đã lưu bài' : 'Lưu bài'}</button><button data-act="note-whole">${findSaved(whole)?.note ? 'Sửa ghi chú' : 'Ghi chú cho bài'}</button></div><div id="wholenote">${noteHtml(whole)}</div>
     ${s.p.length ? `<p class="small soft" style="margin:6px 0 0">Chạm vào một đoạn để lưu hoặc ghi chú đoạn đó.</p><div class="sutta">${s.p.map((t, i) => { const h = hit && i >= pos && i <= end; return para(t, h ? last.r.terms : null, `data-p="${i}"`, h, memo); }).join('')}</div>`
     : '<div class="note"><p>Nguồn số hoá để trống phần này, thường vì nội dung lặp lại bài trước. App không tự điền thêm.</p></div>'}
-    <p class="small soft" style="margin-top:26px">Hòa thượng Thích Minh Châu dịch. Bản số hoá: ${s.f === 'b' ? 'BuddhaSasana (budsas.net)' : 'SuttaCentral'}.${s.l ? ` <a class="link" href="https://chuaphucminh.com/${esc(s.l)}/" target="_blank" rel="noopener">Xem bài này ở trang Chùa Phúc Minh</a>.` : ''}${/^th/.test(s.u) ? ' Phần văn xuôi kể tiểu sử là chú giải; các câu kệ là lời kinh.' : /^ja/.test(s.u) ? ' Đây là truyện tiền thân kể theo chú giải, không phải bài kinh.' : ''}</p>
+    <p class="small soft" style="margin-top:26px">${s.b === 'vt' ? 'Luận của ngài Buddhaghosa (thế kỷ V), không phải lời kinh. Trưởng lão Nanamoli dịch Pāli sang Anh, Ni sư Thích Nữ Trí Hải dịch Việt.' : 'Hòa thượng Thích Minh Châu dịch.'} Bản số hoá: ${s.f === 'b' ? 'BuddhaSasana (budsas.net)' : 'SuttaCentral'}.${s.l ? ` <a class="link" href="https://chuaphucminh.com/${esc(s.l)}/" target="_blank" rel="noopener">Xem bài này ở trang Chùa Phúc Minh</a>.` : ''}${/^th/.test(s.u) ? ' Phần văn xuôi kể tiểu sử là chú giải; các câu kệ là lời kinh.' : /^ja/.test(s.u) ? ' Đây là truyện tiền thân kể theo chú giải, không phải bài kinh.' : ''}</p>
     <div class="nextprev">${[[-1, 'Bài trước'], [1, 'Bài sau']].map(([d, n]) => near(d) ? `<a href="${go(near(d).u)}" data-replace><span>${n}</span>${esc(title(near(d)))}</a>` : '').join('')}</div></div>`;
   drawMine(u);
   const el = pos > 0 && view.querySelector(`[data-p="${pos}"]`);
@@ -419,6 +422,7 @@ function settings() {
     <h2>Về bản kinh</h2>
     <p>Lời kinh là bản dịch của Hòa thượng Thích Minh Châu, giữ nguyên văn. Bốn bộ Trường, Trung, Tương Ưng, Tăng Chi lấy từ <a class="link" href="https://suttacentral.net" target="_blank" rel="noopener">SuttaCentral</a>; Tiểu Bộ lấy từ <a class="link" href="https://budsas.net/uni/index.htm" target="_blank" rel="noopener">BuddhaSasana</a>. Bài trong Trường Bộ, Trung Bộ có liên kết tới <a class="link" href="https://chuaphucminh.com" target="_blank" rel="noopener">Chùa Phúc Minh</a> để đối chiếu.</p>
     <p>Trường Bộ, Trung Bộ và Pháp Cú (423 kệ) có đủ. Tương Ưng Bộ có vài mục nguồn để trống; cuối Tăng Chi Bộ thiếu một loạt mục ngắn lặp lại. Tiểu Bộ chỉ gồm các tập do Hòa thượng dịch: Chuyện Thiên Cung, Chuyện Ngạ Quỷ và Chuyện Tiền Thân số 62–67 và từ số 121 là của dịch giả khác nên không đưa vào.</p>
+    <p>Thanh Tịnh Đạo là bộ luận của ngài Buddhaghosa, Ni sư Thích Nữ Trí Hải dịch, lấy từ BuddhaSasana. App để riêng, không trộn vào kết quả lời kinh. Bảng phân loại 89 tâm ở cuối chương XVII không đưa vào vì quá rộng so với màn hình điện thoại.</p>
     <p class="small soft">Phiên bản ${VERSION}. Các câu đã hỏi, đoạn đã lưu và ghi chú chỉ nằm trên máy này.</p>
     <button class="btn quiet" data-act="clearq">Xoá các câu đã hỏi</button>`;
   view.querySelector('#keyform')?.addEventListener('submit', async (e) => {
@@ -444,7 +448,7 @@ view.addEventListener('click', (e) => {
     return;
   }
   if (b.dataset.replace !== undefined) { e.preventDefault(); location.replace(b.getAttribute('href')); return; }
-  if (b.dataset.book !== undefined) { results(last.q, { book: b.dataset.book || undefined, extra: last.extra, answer: last.answer }); return; }
+  if (b.dataset.book !== undefined) { results(last.q, { book: b.dataset.book || undefined, extra: last.extra, answer: last.answer }); if (b.dataset.top !== undefined) scrollTo(0, 0); return; }
   if (b.dataset.fs) { store.set('fs', +b.dataset.fs); applyLook(); settings(); return; }
   if (b.dataset.gloss) { store.set('gloss', b.dataset.gloss === 'true'); settings(); return; }
   if (b.dataset.theme) { store.set('theme', b.dataset.theme); applyLook(); settings(); return; }
@@ -518,11 +522,11 @@ async function start() {
   applyLook();
   view.innerHTML = '<div class="load"><img src="icons/icon-192.png" alt=""><div>Đang mở kinh…</div><progress max="1" value="0"></progress><div class="small soft" id="lt"></div></div>';
   const bar = view.querySelector('progress');
-  const slow = setTimeout(() => { const t = document.getElementById('lt'); if (t) t.textContent = 'Lần đầu cần tải khoảng 2,5 MB, sau đó dùng được khi không có mạng.'; }, 1200);
+  const slow = setTimeout(() => { const t = document.getElementById('lt'); if (t) t.textContent = 'Lần đầu cần tải khoảng 3 MB, sau đó dùng được khi không có mạng.'; }, 1200);
   try {
     const get = async (n) => { const r = await fetch(`data/${n}.json`); if (!r.ok) throw new Error(n); return r.json(); };
     let done = 0;
-    const books = await Promise.all(Object.keys(BOOKS).map((b) => get(b).then((d) => { bar.value = ++done / 10; return d; })));
+    const books = await Promise.all(Object.keys(BOOKS).map((b) => get(b).then((d) => { bar.value = ++done / (2 * Object.keys(BOOKS).length); return d; })));
     const eng = new Engine();
     await eng.build(books, (x) => { bar.value = 0.5 + x / 2; });
     E = eng;

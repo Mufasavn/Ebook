@@ -43,6 +43,7 @@ App thứ hai trong kho này, chạy riêng với app Đọc Sách. Hỏi bằng
 **Địa chỉ app:** https://mufasavn.github.io/Ebook/nikaya/ (cài lên iPhone giống app Đọc Sách ở trên)
 
 - **Dữ liệu:** chỉ bản dịch của HT. Thích Minh Châu. Trường Bộ 34, Trung Bộ 152, Tương Ưng, Tăng Chi lấy từ [SuttaCentral](https://github.com/suttacentral/sc-data); Tiểu Bộ (Pháp Cú, Phật Tự Thuyết, Phật Thuyết Như Vậy, Kinh Tập, Trưởng Lão Tăng/Ni Kệ, Tiền Thân 1–120 trừ 62–67 của dịch giả khác) lấy từ [BuddhaSasana](https://budsas.net/uni/index.htm). Bài Trường Bộ, Trung Bộ có liên kết đối chiếu tới [Chùa Phúc Minh](https://chuaphucminh.com).
+- **Thanh Tịnh Đạo** (luận của ngài Buddhaghosa, Thích Nữ Trí Hải dịch) nằm ở bộ riêng `vt`, không trộn vào kết quả lời kinh.
 - **Tra cứu** chạy trên máy, không cần mạng. Bảng chủ đề ở `web/nikaya/js/topics.js` nối lời nói đời thường với từ ngữ trong kinh: muốn app hiểu thêm câu hỏi nào thì thêm vào đó.
 - **AI tuỳ chọn:** dùng khoá Gemini của người dùng, chỉ tóm tắt các đoạn đã tìm được; câu trả lời không có dẫn nguồn thì không hiển thị.
 
@@ -56,6 +57,7 @@ web/nikaya/            App (HTML/CSS/JS thuần)
 tools/nikaya/
   build_data.py        Tạo lại data/ từ kho SuttaCentral 
   import_budsas.py     Bổ sung Tiểu Bộ từ budsas.net (chạy sau build_data.py)
+  import_ttd.py        Nhập Thanh Tịnh Đạo từ budsas.net
   stamp.py             Ghi dấu phiên bản vào sw.js – chạy sau mỗi lần sửa app
   check_data.py        Đối chiếu từng chữ với bản gốc
   test.mjs             Kiểm tra tra cứu: node tools/nikaya/test.mjs

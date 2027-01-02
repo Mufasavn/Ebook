@@ -1,7 +1,7 @@
 // Kiểm tra bộ tra cứu:  node tools/nikaya/test.mjs
 import assert from 'node:assert/strict';
 import { load } from './load.mjs';
-import { cite, isCrisis } from '../../web/nikaya/js/engine.js';
+import { cite, isCrisis, translator } from '../../web/nikaya/js/engine.js';
 import { TOPICS, CRISIS, POINT } from '../../web/nikaya/js/topics.js';
 import { GLOSSARY } from '../../web/nikaya/js/glossary.js';
 import { verify } from '../../web/nikaya/js/ai.js';
@@ -27,12 +27,12 @@ assert.equal(new Set(e.suttas.map((s) => s.u)).size, e.suttas.length, 'mã bài 
 assert.equal(kn('thag').filter((s) => s.t.includes('Uruvelà Kassapa')).length, 1);
 
 // Giải nghĩa: mỗi cách viết phải có trong kinh, không trùng mục, cụm dài thắng cụm ngắn
-const seen = new Map();
+const seenTerms = new Map();
 for (const [names, text, pali] of GLOSSARY) {
   assert(text && pali, names);
   for (const n of names.replace('*', '').split('|')) {
     assert(has(n), `giải nghĩa: "${n}" không có trong kinh`);
-    const k = e.compile(n, false).join(); assert(!seen.has(k), `giải nghĩa trùng: ${n} / ${seen.get(k)}`); seen.set(k, n);
+    const k = e.compile(n, false).join(); assert(!seenTerms.has(k), `giải nghĩa trùng: ${n} / ${seenTerms.get(k)}`); seenTerms.set(k, n);
   }
 }
 const gl = (t) => e.gloss(t).map(([a, b]) => t.slice(a, b));
@@ -64,6 +64,18 @@ const turtle = e.search('rùa', { book: 'dn' });
 assert(!turtle.weak && !turtle.exact && !turtle.results.length);
 assert.equal(e.search('mn 10').para, undefined);
 assert.equal(e.search('Pháp cú 212').para, 3);
+
+// Thanh Tịnh Đạo là luận: không lẫn vào lời kinh, ghi đúng tác giả và dịch giả
+assert.equal(e.suttas.filter((s) => s.b === 'vt').length, 38);
+for (const q of ['tâm từ', 'kasina đất', 'niệm hơi thở', 'bất tịnh', 'tợ tướng']) {
+  assert(!e.search(q).results.some((x) => x.sutta.b === 'vt'), q);
+  const r = e.search(q, { book: 'vt' }).results; assert(r.length && r.every((x) => x.sutta.b === 'vt'), q);
+}
+assert(e.search('tâm từ').treatise && !e.search('tôi muốn chết').treatise);
+assert(!e.search('tôi muốn chết', { book: 'vt' }).results.some((x) => x.sutta.b === 'vt'));
+assert.match(cite(e.byId.get('vt9a'), ['11. Bởi vậy']), /Thanh Tịnh Đạo, Chương IX, đoạn 11$/);
+assert.match(translator(e.byId.get('vt9a')), /Trí Hải/); assert.match(translator(e.byId.get('mn10')), /Minh Châu/);
+assert.equal(e.search('thanh tịnh đạo 9').ref.u, 'vt9a');
 
 // Câu hỏi thật → bài kinh phải nằm trong 5 kết quả đầu
 const cases = {

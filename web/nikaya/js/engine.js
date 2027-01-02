@@ -11,6 +11,7 @@ export const BOOKS = {
   sn: { name: 'Tương Ưng Bộ', abbr: 'Tương Ưng', code: 'SN' },
   an: { name: 'Tăng Chi Bộ', abbr: 'Tăng Chi', code: 'AN' },
   kn: { name: 'Tiểu Bộ', abbr: 'Tiểu Bộ', code: 'KN' },
+  vt: { name: 'Thanh Tịnh Đạo', abbr: 'Thanh Tịnh Đạo', code: 'TTĐ', treatise: true },
 };
 
 // ── Chuẩn hoá chữ ──
@@ -329,9 +330,12 @@ export class Engine {
     const boost = new Uint8Array(P);
     if (ik.length) this.scan(this.tok, this.starts, ik).forEach((m) => { for (const x of m.keys()) boost[x] = 1; });
 
-    let max = 0;
+    // Thanh Tịnh Đạo là luận: không trộn vào lời kinh, chỉ hiện khi người dùng chọn xem riêng
+    const isTreatise = (x) => !!BOOKS[this.suttas[this.passages[x].s].b].treatise;
+    let max = 0, treatise = 0;
     for (let x = 0; x < P; x++) {
       if (!score[x]) continue;
+      if (isTreatise(x) !== (opts.book === 'vt')) { treatise = Math.max(treatise, score[x] * Math.pow(cover[x] / sumW, 0.8)); score[x] = 0; continue; }
       const len = this.starts[x + 1] - this.starts[x];
       const u = this.suttas[this.passages[x].s].u;
       // Chuyện Tiền Thân và tiểu sử các vị Trưởng lão là phần kể chuyện (chú giải): xếp sau lời kinh
@@ -346,7 +350,7 @@ export class Engine {
     for (const [gi, ref, rank] of curated) {
       const [u, anchor] = ref.split('~');
       const s = this.byId.get(u);
-      if (!s) continue;
+      if (!s || opts.book === 'vt') continue;
       const [r0, r1] = this.rangeOf(s.i);
       const own = new Set();
       phrases.forEach((p, i) => { if (p.group === gi && p.w >= 0.7) for (const x of hits[i].keys()) own.add(x); });
@@ -398,7 +402,7 @@ export class Engine {
       if (ids) {
         const m = this.scan(this.tok, this.starts, [{ ids, plain: a.plain }])[0];
         const ss = new Set(); let n = 0;
-        for (const [x, c] of m) { if (opts.book && this.suttas[this.passages[x].s].b !== opts.book) continue; ss.add(this.passages[x].s); n += c; }
+        for (const [x, c] of m) { const b = this.suttas[this.passages[x].s].b; if (opts.book ? b !== opts.book : BOOKS[b].treatise) continue; ss.add(this.passages[x].s); n += c; }
         if (n) exact = { suttas: ss.size, times: n };
       }
     }
@@ -408,6 +412,7 @@ export class Engine {
       groups: groups.filter((g, i) => gw[i]), missing: groups.filter((g, i) => !gw[i]).map((g) => g.n),
       terms: phrases.filter((p, i) => hits[i].size), titles: a.crisis ? [] : this.byTitle(a),
       crisis: a.crisis,
+      treatise: !a.crisis && !opts.book && !weak && treatise > max * 0.3,      // Thanh Tịnh Đạo cũng bàn về điều này
     };
   }
 
@@ -429,6 +434,7 @@ export class Engine {
     if (!q.length || q.length > 8 || (q.length === 1 && q[0].length < 4)) return [];
     const out = [];
     for (const s of this.suttas) {
+      if (BOOKS[s.b].treatise) continue;
       const t = words(s.t).map(a.plain ? plainWord : normWord);
       for (let i = 0; i + q.length <= t.length; i++) {
         if (q.every((w, j) => w === t[i + j])) { out.push([t.length, s]); break; }
@@ -439,6 +445,8 @@ export class Engine {
 
   byRef(q) {
     const s = plainWord(q).replace(/[^a-z0-9.\- ]/g, ' ').replace(/\s+/g, ' ').trim();
+    const v = s.match(/^(?:thanh tinh dao|ttd)(?: chuong)?(?: (\d+) ?([a-d])?)?$/);
+    if (v) return this.byId.get(`vt${v[1] || 1}${v[2] || ''}`) || this.byId.get(`vt${v[1] || 1}a`) || null;
     // Tiểu Bộ: "pháp cú 212" (số kệ), "phật tự thuyết 8.8", "ud 8.8", "trưởng lão ni kệ 33", "tiền thân 1"
     const k = s.match(/^(?:kinh )?(phap cu|dhp|phat tu thuyet|ud|phat thuyet nhu vay|it|truong lao tang ke|thag|truong lao ni ke|thig|chuyen tien than|tien than|ja|kinh tap|tieu tung)(?: ke| so| cau)* ?(\d+)(?:[. ](\d+))?$/);
     if (k) {
@@ -565,9 +573,9 @@ function cutPassages(s) {
 const verseNo = (t) => +(t.match(/^(?:> )?[“"]?(\d+)\b/) || [])[1] || 0;
 /** Số kệ trong một đoạn: "kệ 209–212" */
 function verses(s, paras) {
-  if (!paras || !/^(dhp|thag|thig)/.test(s.u)) return '';
+  if (!paras || !/^(dhp|thag|thig|vt)/.test(s.u)) return '';
   const n = paras.map(verseNo).filter(Boolean);
-  return n.length ? `, kệ ${n[0]}${n.length > 1 ? '–' + n[n.length - 1] : ''}` : '';
+  return n.length ? `, ${s.b === 'vt' ? 'đoạn' : 'kệ'} ${n[0]}${n.length > 1 ? '–' + n[n.length - 1] : ''}` : '';
 }
 /** Dẫn nguồn đầy đủ. paras: đoạn được trích (để ghi số kệ) */
 export function cite(s, paras) { return `${title(s)} – ${place(s, paras)}`; }
@@ -575,9 +583,12 @@ export function place(s, paras) {
   const b = BOOKS[s.b], no = s.u.replace(/^[a-z]+/, '');
   if (s.b === 'dn' || s.b === 'mn') return `${b.name} Kinh, bài số ${no}`;
   const v = s.v ? ', ' + s.v.replace(/^([IVXLC]+)[.:]\s*/, '$1. ') : '';
+  if (s.b === 'vt') return `${b.name}, ${s.v}${verses(s, paras)}`;
   if (s.b === 'kn') return `${b.name} Kinh, ${s.c}${v}${s.u.startsWith('dhp') ? '' : ', ' + (/^(ja)/.test(s.u) ? 'chuyện số ' : /^th/.test(s.u) ? 'vị thứ ' : 'kinh ') + no}${verses(s, paras)}`;
   return `${b.name} Kinh, ${s.c}${v}, kinh ${no}`;
 }
 export const title = (s) => (/^[\d.–-]+$/.test(s.t) ? `Kinh số ${s.t}` : s.t.replace(/\.$/, ''));
-const CODE = { kp: 'Kp', dhp: 'Dhp', ud: 'Ud', it: 'It', snp: 'Snp', thag: 'Thag', thig: 'Thig', ja: 'Ja' };
+/** Người dịch, ghi kèm mỗi trích dẫn */
+export const translator = (s) => (s.b === 'vt' ? 'Luận của ngài Buddhaghosa, Ni sư Thích Nữ Trí Hải dịch' : 'HT. Thích Minh Châu dịch');
+const CODE = { vt: 'TTĐ', kp: 'Kp', dhp: 'Dhp', ud: 'Ud', it: 'It', snp: 'Snp', thag: 'Thag', thig: 'Thig', ja: 'Ja' };
 export const code = (s) => s.u.replace(/^([a-z]+)(.*)$/, (_, p, n) => `${CODE[p] || p.toUpperCase()} ${n}`);
