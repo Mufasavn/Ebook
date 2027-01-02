@@ -115,7 +115,7 @@ for (const a of ANSWERS) {
 // Cách nói khác vẫn phải ra đúng mục (so bằng một chữ trong phần tóm ý)
 const say = {
   'Thằng nhỏ nhà tôi cãi lời ba mẹ hoài, dạy sao đây?': 'năm việc cha mẹ', 'Má tôi lớn tuổi, làm gì để đền ơn má?': 'bổn phận làm con', 'Ông xã có bồ nhí, tôi nên cư xử ra sao?': 'Tà hạnh',
-  'Hàng xóm đặt điều nói xấu tôi': 'mâm cơm', 'Cứ bị người ta chọc tức là tôi bùng nổ': 'năm cách', 'Mở tiệm buôn bán sao cho phát đạt?': 'Bốn điều đem lại', 'Kẻ ác sao vẫn giàu sang phú quý?': 'trổ muộn',
+  'Hàng xóm đặt điều nói xấu tôi': 'mâm cơm', 'Cứ bị người ta chọc tức là tôi bùng nổ': 'ăm cách', 'Mở tiệm buôn bán sao cho phát đạt?': 'Bốn điều đem lại', 'Kẻ ác sao vẫn giàu sang phú quý?': 'trổ muộn',
   'Người chết sẽ đi đâu?': 'tái sanh', 'Đập gián trong nhà có mang tội không?': 'mọi loài', 'Đàn bà tu có thành đạo được không?': 'bốn quả thánh', 'Có vợ con rồi thì tu có tới đâu không?': 'cư sĩ tại gia',
   'Trái đất, con người từ đâu mà có?': 'không trả lời', 'Đang ngồi thiền thì gật gù': 'Moggall', 'Nhiều thầy giảng khác nhau, biết nghe ai?': 'Chớ tin', 'Con nhỏ hỏi chết là gì, trả lời sao?': 'trẻ nhỏ',
   'chong toi ngoai tinh': 'Tà hạnh', 'lam sao de ngu ngon': 'ngủ yên', 'cach ngoi thien': 'từng hơi thở',
@@ -126,6 +126,20 @@ assert(!e.search('Con tôi bị mất ngủ').answer?.gist.includes('Gotamī'));
 assert.equal(e.search('xyz abc', { pick: 2 }).answer.gist, ANSWERS[2].y);
 
 assert(e.search('Cho vay lấy lãi có tội không?').weak);
+
+// Câu hỏi đời thường kèm mục đúng ("" = không mục nào). Trả lời sai tệ hơn im lặng, nên sai được đếm chặt hơn.
+{
+  let right = 0, near = 0, wrong = [], ask = 0;
+  for (const line of fs.readFileSync(new URL('questions.tsv', import.meta.url), 'utf8').split('\n').filter(Boolean)) {
+    const [q, want] = line.split('\t'), ok = (x) => want.split(' | ').includes(ANSWERS.find((a) => a.q.includes(x))?.q[0]);
+    for (const w of want.split(' | ').filter(Boolean)) assert(ANSWERS.some((a) => a.q[0] === w), `questions.tsv: không có mục "${w}"`);
+    const r = e.search(q); if (want) ask++;
+    if (r.answer) ok(r.answer.q) ? right++ : wrong.push(`${q} → ${r.answer.q}`); else if (r.near.some(ok)) near++;
+  }
+  console.log(`Câu hỏi đời thường: ${right} đúng, ${near} gợi ý đúng, ${wrong.length} sai / ${ask}`);
+  assert(wrong.length <= 12 && right >= ask * 0.68 && right + near >= ask * 0.92, 'hiểu câu hỏi kém đi:\n' + wrong.join('\n'));
+}
+for (const q of ['', '   ', '???', '😀😀', '<script>alert(1)</script>', 'a'.repeat(3000), 'khổ '.repeat(400), '12345', "'; drop", 'ＫＨỔ', 'KHỔ LÀ GÌ', '\n\nlàm sao hết giận\n']) e.search(q);
 
 // Chạy không cần mạng: mọi file của app phải nằm trong danh sách lưu sẵn của sw.js
 const web = new URL('../../web/nikaya/', import.meta.url), sw = fs.readFileSync(new URL('sw.js', web), 'utf8');

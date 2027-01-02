@@ -52,6 +52,7 @@ web/nikaya/            App (HTML/CSS/JS thuần)
   js/engine.js         Phân tích câu hỏi, tìm và xếp hạng đoạn kinh
   js/topics.js         Bảng chủ đề, từ khoá, bài kinh tiêu biểu
   js/answers.js        Câu hỏi thường gặp và đoạn kinh trả lời đã đọc, chọn sẵn
+  (tools/nikaya/questions.tsv: câu hỏi đời thường kèm mục đúng, để chấm điểm)
   js/synonyms.js       Các cách nói đời thường cùng nghĩa
   js/glossary.js       Giải nghĩa từ khó (chú thích của app)
   js/guide.js          Hỏi lại khi câu hỏi chung, kệ mỗi ngày, nối kinh ↔ Thanh Tịnh Đạo

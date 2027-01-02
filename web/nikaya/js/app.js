@@ -5,7 +5,7 @@ import { ANSWERS } from './answers.js';
 import { CLARIFY, LINKS, dailyVerse } from './guide.js';
 
 const view = document.getElementById('view');
-const VERSION = '1.6';
+const VERSION = '1.7';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = {
   get(k, d) { try { const v = localStorage.getItem('nikaya.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -177,7 +177,7 @@ function results(q, opts = {}) {
   drawHits(0);
   aiPanel();
 }
-const gistBox = (r) => (r.answer ? `<div class="gist"><b>Ý chính</b><p>${esc(r.answer.gist)}</p><span class="small soft">App tóm lược, không phải lời kinh. Xin đọc các đoạn kinh bên dưới.</span></div>` : '');
+const gistBox = (r) => (r.answer ? `<div class="gist"><p class="small soft">App hiểu bạn hỏi: “${esc(r.answer.q)}”</p><b>Ý chính</b><p>${esc(r.answer.gist)}</p><span class="small soft">App tóm lược, không phải lời kinh. Xin đọc các đoạn kinh bên dưới.</span></div>` : '');
 /** Những câu gần nghĩa đã có lời kinh chọn sẵn */
 function nearBox(r) {
   if (!r.near?.length) return '';

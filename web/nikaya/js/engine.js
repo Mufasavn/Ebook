@@ -55,7 +55,10 @@ const SYLLABLE = /^[bcdghklmnpqrstvx]{0,3}[aeiouy]{1,3}(c|ch|m|n|ng|nh|p|t)?$/;
 
 // Chữ chức năng, không mang nội dung khi tìm
 const STOP = new Set(`ai à ạ anh bà bạn bao bằng bị biết bởi các cách cái cần cho chỉ chị chúng có con còn của cũng cứ dạy đã đang đây đấy để đến đều đi điều đó đối được đức em gì giải giáo giúp giùm hãy hay hỏi hơn khi kinh không là làm lại lắm lên lúc lý mà mấy mình mỗi một muốn nào này nên nếu ngài ngay ngài nghĩa người như nhưng những nhiều nói ở ông phải phật pháp qua quá ra rằng rất rồi sao sẽ sự ta tại thật thấy thế theo thì thích thích tìm tôi trả trên trong trước từ từng tới và vào vậy về vẫn vì việc với xin xem đạo lời thường gặp hiện nay luôn bài đoạn câu nhờ chút tụi cháu dùng khiến đâu thời khác đúng sai mới vừa bỏ hết chưa đừng bớt ơi vậy hả nhé nha nhau xử`.split(/\s+/).map(normWord));
+/** Chữ quá thường, trùng nhau cũng không nói lên câu hỏi giống nhau */
+const LIGHT = new Set('giờ bắt tốt ngày hoài chuyện cả thứ dù mãi luôn toàn cách tự nhau đủ ai bị sắp trời năm tháng hôm mai tuần gần'.split(' ').map(normWord));
 const STOP_PLAIN = new Set([...STOP].map((w) => plainWord(w.replace(/\d$/, ''))));
+const LIGHT_PLAIN = new Set([...LIGHT].map((w) => plainWord(w.replace(/\d$/, ''))));
 
 const INTENTS = [
   { id: 'why', n: 'nguyên nhân', q: 'tại sao|vì sao|sao lại|nguyên nhân|do đâu|lý do|vì đâu', k: 'do nhân gì|do duyên gì|vì sao|nhân gì, duyên gì' },
@@ -226,7 +229,7 @@ export class Engine {
   /** Đặc điểm của một câu hỏi: chủ đề, chữ mang nội dung, và (nhẹ hơn) mọi chữ */
   features(q, plain) {
     const a = this.analyze(q, plain), f = new Map(), fold = plain ? plainWord : normWord;
-    const stop = plain ? STOP_PLAIN : STOP, { syn, compounds } = this.triggers(plain);
+    const stop = plain ? STOP_PLAIN : STOP, light = plain ? LIGHT_PLAIN : LIGHT, { syn, compounds } = this.triggers(plain);
     const t = a.words.map(fold), done = new Array(t.length).fill(false);
     // các cách nói cùng nghĩa → một đặc điểm chung ('=số nhóm'); cụm dài xét trước
     const hits = [];
@@ -243,40 +246,47 @@ export class Engine {
       for (let j = i; j < i + n; j++) { taken[j] = n; done[j] = true; }
       f.set('=' + g, g === SYNONYMS.length - 1 ? 0.3 : 1.2);
     }
-    t.forEach((w, i) => { if (!done[i] && !stop.has(w)) f.set(w, 1); });
+    t.forEach((w, i) => { if (!done[i] && !stop.has(w) && !light.has(w)) f.set(w, 1); });
     for (const i of a.intents) f.set('?' + i.id, 0.3);
-    for (const x of a.topics) f.set('#' + x.t.n, 0.7);
+    for (const x of a.topics) f.set('#' + x.t.n, 1);
     return f;
   }
+
+  /** Câu hỏi viết gọn lại để so trùng nguyên văn (không kể hoa thường, dấu câu) */
+  said(plain) { const fold = plain ? plainWord : normWord; return (q) => words(q).map(fold).join(' '); }
 
   answerIndex(plain) {
     this.aidx ||= {};
     if (this.aidx[plain]) return this.aidx[plain];
-    const list = [], df = new Map();
+    const list = [], df = new Map(), all = [], said = this.said(plain);
     ANSWERS.forEach((a, i) => {
       const seen = new Set();
-      for (const q of a.q) { const f = this.features(plain ? strip(q.toLowerCase().normalize('NFC')) : q, plain); list.push({ i, q, f }); for (const k of f.keys()) seen.add(k); }
+      for (const q of a.q) { const f = this.features(plain ? strip(q.toLowerCase().normalize('NFC')) : q, plain); list.push({ i, q, f, same: said(q) }); for (const k of f.keys()) seen.add(k); }
+      all.push(seen);
       for (const k of seen) df.set(k, (df.get(k) || 0) + 1);
     });
-    const idf = (k) => Math.log(1 + ANSWERS.length / (df.get(k) || 0.5));
+    const idf = (k) => Math.log(1 + ANSWERS.length / (df.get(k) || 0.5)) ** 0.7;
     for (const e of list) e.sum = [...e.f].reduce((n, [k, w]) => n + w * idf(k), 0);
-    return (this.aidx[plain] = { list, idf });
+    return (this.aidx[plain] = { list, idf, all });
   }
 
   /** Mục gần nghĩa nhất với câu hỏi: [{i, q, sim}] giảm dần, mỗi mục một lần */
   matchAnswers(question, plain) {
-    const { list, idf } = this.answerIndex(plain), f = this.features(question, plain);
+    const { list, idf, all } = this.answerIndex(plain), f = this.features(question, plain);
     const sum = [...f].reduce((n, [k, w]) => n + w * idf(k), 0);
     // ý chính của câu hỏi: đặc điểm nặng nhất (không tính chủ đề và ý định)
-    const core = [...f].filter(([k]) => !/^[#?]/.test(k)).sort((a, b) => b[1] * idf(b[0]) - a[1] * idf(a[0])).slice(0, 1).map((x) => x[0]);
-    const best = new Map();
+    const core = [...f].filter(([k]) => !/^[#?]/.test(k)).sort((a, b) => b[1] * idf(b[0]) - a[1] * idf(a[0]))[0]?.[0];
+    // mỗi mục nói tới được bao nhiêu phần của câu hỏi, tính chung mọi cách hỏi của mục
+    const cover = all.map((u) => { let c = 0; for (const [k, w] of f) if (u.has(k)) c += w * idf(k); return c / sum; });
+    const best = new Map(), K = 1.5, same = this.said(plain)(question);
     for (const e of list) {
       let common = 0;
       for (const [k, w] of f) if (e.f.has(k)) common += Math.min(w, e.f.get(k)) * idf(k);
-      let sim = common / (0.55 * e.sum + 0.45 * sum);
-      if (core.length && !e.f.has(core[0])) sim *= 0.65;
-      if (common / sum < 0.45) sim *= 0.8;          // câu hỏi còn nhiều ý mà mục này không nói tới
-      if (sim > (best.get(e.i)?.sim || 0)) best.set(e.i, { i: e.i, q: e.q, sim });
+      let sim = 0.7 * common / (0.7 * e.sum + 0.3 * sum) + 0.3 * cover[e.i];
+      sim *= common / (common + K);              // trùng quá ít ý thì chưa đáng tin
+      if (core && !all[e.i].has(core)) sim *= 0.65;
+      if (e.same === same) sim = 1;
+      if (sim && (common || sim === 1) && sim > (best.get(e.i)?.sim || 0)) best.set(e.i, { i: e.i, q: e.q, sim });
     }
     return [...best.values()].sort((a, b) => b.sim - a.sim);
   }
@@ -492,7 +502,7 @@ export class Engine {
     if (!a.crisis && !opts.book && a.words.length) {
       const m = this.matchAnswers(a.q, a.plain);
       if (ANSWERS[opts.pick]) m.unshift({ i: opts.pick, q: ANSWERS[opts.pick].q[0], sim: 1 });      // AI đã chọn mục
-      if (m[0]?.sim >= 0.52) {
+      if (m[0]?.sim >= 0.5 && (m[0].sim > 0.85 || m[0].sim - (m[1]?.sim || 0) >= 0.08)) {      // hai mục ngang nhau thì để người hỏi chọn
         const e = ANSWERS[m[0].i];
         answer = { gist: e.y, q: m[0].q, sim: m[0].sim };
         const picked = e.r.map((ref) => this.locateRef(ref)).filter(Boolean).map(({ text, ...x }) => ({
@@ -501,7 +511,7 @@ export class Engine {
         const have = new Set(picked.map((p) => p.x.u));
         out.splice(0, out.length, ...picked, ...out.filter((r) => !have.has(r.sutta.u)).slice(0, limit));
       }
-      near = m.filter((x, k) => (answer ? x.i !== m[0].i && x.sim >= 0.3 : x.sim >= 0.22)).slice(0, 3).map((x) => ANSWERS[x.i].q.includes(x.q) ? x.q : ANSWERS[x.i].q[0]);
+      near = m.filter((x, k) => (answer ? x.i !== m[0].i && x.sim >= 0.45 : x.sim >= 0.17)).slice(0, 3).map((x) => ANSWERS[x.i].q.includes(x.q) ? x.q : ANSWERS[x.i].q[0]);
     }
 
     const literal = a.runs.length === 1 && !a.intents.length && a.words.length <= 5 || (a.words.length <= 4 && !a.intents.length);
