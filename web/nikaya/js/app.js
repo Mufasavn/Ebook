@@ -1,10 +1,11 @@
 import { Engine, BOOKS, cite, place, title, code, translator } from './engine.js';
 import * as AI from './ai.js';
 import { GLOSSARY } from './glossary.js';
+import { ANSWERS } from './answers.js';
 import { CLARIFY, LINKS, dailyVerse } from './guide.js';
 
 const view = document.getElementById('view');
-const VERSION = '1.5';
+const VERSION = '1.6';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = {
   get(k, d) { try { const v = localStorage.getItem('nikaya.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -129,7 +130,6 @@ function drawDaily() {
 // ── Kết quả ──
 function remember(q) { store.set('recent', [q, ...store.get('recent', []).filter((x) => x !== q)].slice(0, 20)); }
 const savedKey = (x) => (x.whole ? `${x.u}:*` : `${x.u}:${x.a}:${x.b}:${x.ca}:${x.cb}`);
-function hitData(pi) { const p = E.passages[pi], s = E.suttas[p.s]; return { u: s.u, a: p.a, b: p.b, ca: p.ca, cb: p.cb }; }
 function passageOf(x) { const s = E.byId.get(x.u); return x.a === x.b ? [s.p[x.a].slice(x.ca, x.cb)] : s.p.slice(x.a, x.b + 1); }
 const findSaved = (x) => store.get('saved', []).find((y) => savedKey(y) === savedKey(x));
 const isSaved = (x) => !!findSaved(x);
@@ -138,10 +138,10 @@ const noteLabel = (x) => (findSaved(x)?.note ? 'Sửa ghi chú' : 'Ghi chú');
 function copyText(x) { return `“${plainText(passageOf(x)).replace(/^—/, '')}”\n\n${cite(E.byId.get(x.u), passageOf(x))}. ${translator(E.byId.get(x.u))}.`; }
 
 function hitCard(r, i, terms) {
-  const x = hitData(r.pi), s = r.sutta;
+  const x = r.x, s = r.sutta;
   const memo = glossMemo();
-  return `<article class="hit" id="h${i + 1}" data-pi="${r.pi}">
-    <div class="sutta">${passageOf(x).map((p) => para(p, terms, '', false, memo)).join('')}</div>
+  return `<article class="hit" id="h${i + 1}" data-x="${esc(JSON.stringify(x))}">
+    <div class="sutta">${x.ca ? '<span class="soft">…</span>' : ''}${passageOf(x).map((p) => para(p, r.hi || terms, '', false, memo)).join('')}</div>
     <div class="src"><b>${esc(title(s))}</b><span>${esc(place(s, passageOf(x)))} (${code(s)})</span>${s.b === 'vt' ? '<span>Luận giải của ngài Buddhaghosa, không phải lời kinh</span>' : ''}${r.key ? `<span>Bài tiêu biểu về: ${esc(r.key)}</span>` : ''}</div>
     <div class="acts"><a href="${go(s.u, x.a)}">Đọc cả bài</a><button data-act="save" aria-pressed="${isSaved(x)}">${isSaved(x) ? 'Đã lưu' : 'Lưu'}</button><button data-act="note">${noteLabel(x)}</button><button data-act="copy" aria-label="Chép kèm nguồn">Chép</button></div><div data-note>${noteHtml(x)}</div>
     ${r.like.length ? `<div class="like">Lời tương tự ở: ${r.like.slice(0, 5).map((u) => `<a href="${go(u)}">${code(E.byId.get(u))}</a>`).join('')}${r.like.length > 5 ? `và ${r.like.length - 5} bài khác` : ''}</div>` : ''}
@@ -152,9 +152,9 @@ const CRISIS_NOTE = `<div class="note warn"><p><b>Nếu bạn đang nghĩ đến
 
 function results(q, opts = {}) {
   aiJob?.abort(); aiJob = null;
-  const r = E.search(q, { book: opts.book, extra: opts.extra, limit: 40 });
+  const r = E.search(q, { book: opts.book, extra: opts.extra, pick: opts.pick, limit: 40 });
   if (r.ref) { location.replace(go(r.ref.u, r.para)); return; }
-  last = { q, r, book: opts.book, extra: opts.extra, answer: opts.answer, shown: opts.answer ? 10 : 8 };
+  last = { q, r, book: opts.book, extra: opts.extra, pick: opts.pick, answer: opts.answer, shown: opts.answer ? 10 : 8 };
   const names = r.groups.filter((g) => !g.ai).map((g) => `<strong>${esc(g.n)}</strong>`);
   const how = r.analysis.intents.map((i) => i.n);
   const words = [...new Set(r.terms.filter((t) => t.w >= 0.7).map((t) => t.text))];
@@ -164,8 +164,8 @@ function results(q, opts = {}) {
     ${names.length && !r.crisis ? `<div class="understood">${quiet ? 'Tìm theo chữ' : 'Câu hỏi về'}: ${names.join(', ')}${how.length ? ` <span class="soft">(${how.join(', ')})</span>` : ''}
       ${r.exact ? `<div class="soft small">Cụm “${esc(q)}” có ${r.exact.times.toLocaleString('vi')} lần trong ${r.exact.suttas.toLocaleString('vi')} bài kinh.</div>` : ''}
       <details><summary>Những từ đã tìm trong kinh</summary><div class="small soft">${esc(words.join(', '))}</div></details></div>` : ''}
-    ${r.weak ? `<div class="note warn"><p><b>${r.results.length ? 'Chưa thấy lời kinh trả lời rõ câu này.' : 'Không tìm thấy trong kinh.'}</b></p><p>${r.results.length ? 'Dưới đây chỉ là những đoạn có chữ gần giống, có thể không liên quan. ' : ''}Hãy thử hỏi bằng từ khác, hoặc hỏi ngắn hơn.</p></div>` : ''}
-    ${clarifyBox(r)}${r.crisis ? '' : glossCards(q)}
+    ${r.weak ? `<div class="note warn"><p><b>${r.results.length ? 'Chưa thấy lời kinh trả lời rõ câu này.' : 'Không tìm thấy trong kinh.'}</b></p><p>${r.results.length ? 'Dưới đây chỉ là những đoạn có chữ gần giống, có thể không liên quan. ' : ''}Hãy thử hỏi bằng từ khác, hoặc ${store.get('key', '') ? 'bấm nhờ AI bên dưới' : 'hỏi ngắn hơn'}.</p></div>` : ''}
+    <div id="gist">${gistBox(r)}</div>${clarifyBox(r) || nearBox(r)}${r.crisis ? '' : glossCards(q)}
     <div id="ai"></div>
     ${r.titles.length ? `<div class="group">Bài kinh có tên này</div><ul class="list">${r.titles.map((s) => `<li><a href="${go(s.u)}"><span class="grow">${esc(title(s))}</span><span class="end">${code(s)}</span></a></li>`).join('')}</ul>` : ''}
     ${r.crisis || (!r.results.length && !opts.book) ? '' : `<div class="filters" role="group" aria-label="Lọc theo bộ kinh">${[['', 'Tất cả'], ...Object.entries(BOOKS).map(([k, b]) => [k, b.abbr])].map(([k, n]) => `<button data-book="${k}" aria-pressed="${(opts.book || '') === k}">${n}</button>`).join('')}</div>`}
@@ -176,6 +176,12 @@ function results(q, opts = {}) {
   if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 60;
   drawHits(0);
   aiPanel();
+}
+const gistBox = (r) => (r.answer ? `<div class="gist"><b>Ý chính</b><p>${esc(r.answer.gist)}</p><span class="small soft">App tóm lược, không phải lời kinh. Xin đọc các đoạn kinh bên dưới.</span></div>` : '');
+/** Những câu gần nghĩa đã có lời kinh chọn sẵn */
+function nearBox(r) {
+  if (!r.near?.length) return '';
+  return `<div class="clarify near"><p>${r.answer ? 'Câu hỏi gần với điều này' : 'Có phải bạn muốn hỏi?'}</p><div>${r.near.map((q) => `<a href="${esc(askHref(q))}">${esc(q)}</a>`).join('')}</div></div>`;
 }
 /** Câu hỏi còn chung chung → hỏi lại bằng vài lựa chọn cụ thể */
 function clarifyBox(r) {
@@ -189,10 +195,10 @@ function glossCards(q) {
   if (q.split(' ').length > 8) return '';
   return E.glossFor(q).slice(0, 2).map((g) => `<div class="note"><p><b>${esc(glossName(g))}</b>: ${esc(GLOSSARY[g][1])}</p><p class="small soft">Chú thích của app, không phải lời kinh.</p></div>`).join('');
 }
-const cardData = (h) => (h.dataset.x ? JSON.parse(h.dataset.x) : hitData(+h.dataset.pi));
+const cardData = (h) => JSON.parse(h.dataset.x);
 /** Nút Lưu / Ghi chú và ghi chú trên mọi thẻ khớp với dữ liệu đã lưu */
 function syncCards() {
-  view.querySelectorAll('.hit[data-pi], .hit[data-x]').forEach((h) => {
+  view.querySelectorAll('.hit[data-x]').forEach((h) => {
     const x = cardData(h), on = isSaved(x), b = h.querySelector('[data-act=save]');
     b.textContent = on ? 'Đã lưu' : 'Lưu'; b.setAttribute('aria-pressed', on);
     h.querySelector('[data-act=note]').textContent = noteLabel(x);
@@ -201,7 +207,10 @@ function syncCards() {
 }
 function drawHits(from) {
   const { r } = last, box = view.querySelector('#hits');
-  box.insertAdjacentHTML('beforeend', r.results.slice(from, last.shown).map((x, i) => hitCard(x, from + i, r.terms)).join(''));
+  box.insertAdjacentHTML('beforeend', r.results.slice(from, last.shown).map((x, i) => {
+    const k = from + i, other = r.answer && !x.answer && r.results[k - 1]?.answer;
+    return (other ? '<div class="group">Lời kinh liên quan khác</div>' : '') + hitCard(x, k, r.terms);
+  }).join(''));
   box.querySelectorAll('.hit').forEach((h, i) => {
     if (i < from) return;
     const t = h.querySelector('.sutta');
@@ -240,15 +249,16 @@ async function runAI() {
   try {
     say('<div class="ai" aria-live="polite"><p class="soft" style="margin:0">AI đang tìm thêm lời kinh liên quan…</p></div>');
     if (!last.extra) {
-      const extra = await AI.expand(key, q, job.signal);
+      const { phrases: extra, pick } = await AI.expand(key, q, job.signal, ANSWERS.map((a) => a.q[0]));
       if (!live()) return;
-      if (extra.length) {       // chỉ vẽ lại danh sách đoạn kinh, không đụng tới ô hỏi người dùng có thể đang gõ
-        last = { ...last, extra, r: E.search(q, { extra, limit: 40 }), shown: 8 };
+      if (extra.length || pick !== undefined) {       // chỉ vẽ lại danh sách đoạn kinh, không đụng tới ô hỏi người dùng có thể đang gõ
+        last = { ...last, extra, pick, r: E.search(q, { extra, pick, limit: 40 }), shown: 8 };
+        const gist = view.querySelector('#gist'); if (gist) gist.innerHTML = gistBox(last.r);
         view.querySelector('#hits').innerHTML = ''; drawHits(0);
       }
     }
     say('<div class="ai" aria-live="polite"><p class="soft" style="margin:0">AI đang đọc các đoạn kinh…</p></div>');
-    const src = last.r.results.slice(0, 10).map((x) => ({ cite: cite(x.sutta, E.passageText(x.pi)), text: plainText(E.passageText(x.pi)) }));
+    const src = last.r.results.slice(0, 10).map((x) => ({ cite: cite(x.sutta, passageOf(x.x)), text: plainText(passageOf(x.x)) }));
     if (!src.length) throw new AI.AIError('Không có đoạn kinh nào để AI dựa vào.');
     const a = await AI.answer(key, q, src, job.signal);
     if (!live()) return;
@@ -291,15 +301,15 @@ function reader(u, p, back) {
   const near = (d) => { const n = E.suttas[s.i + d]; return n && n.b === s.b ? n : null; };
   const pos = /^\d+$/.test(p ?? '') ? +p : -1;
   // đến từ kết quả tìm: tô lại từ khoá ở đoạn đó
-  const hit = last?.r.results.find((r) => r.sutta === s && E.passages[r.pi].a === pos);
-  const end = hit ? E.passages[hit.pi].b : pos;
+  const hit = last?.r.results.find((r) => r.sutta === s && r.x.a === pos);
+  const end = hit ? hit.x.b : pos;
   const memo = glossMemo(), whole = { u, whole: true };
   closePick();
   view.innerHTML = `<div class="bar"><button data-act="back">‹ Lùi</button><div class="t">${code(s)}</div><button data-act="small" aria-label="Chữ nhỏ hơn">A−</button><button data-act="big" aria-label="Chữ to hơn">A+</button></div>
     <div class="reader"><h1>${esc(title(s))}</h1><div class="soft">${esc(place(s))}</div>
     <div class="acts"><button data-act="keep" aria-pressed="${isSaved(whole)}">${isSaved(whole) ? 'Đã lưu bài' : 'Lưu bài'}</button><button data-act="note-whole">${findSaved(whole)?.note ? 'Sửa ghi chú' : 'Ghi chú cho bài'}</button></div><div id="wholenote">${noteHtml(whole)}</div>
     ${relatedBox(s)}
-    ${s.p.length ? `<p class="small soft" style="margin:6px 0 0">Chạm vào một đoạn để lưu hoặc ghi chú đoạn đó.</p><div class="sutta">${s.p.map((t, i) => { const h = hit && i >= pos && i <= end; return para(t, h ? last.r.terms : null, `data-p="${i}"`, h, memo); }).join('')}</div>`
+    ${s.p.length ? `<p class="small soft" style="margin:6px 0 0">Chạm vào một đoạn để lưu hoặc ghi chú đoạn đó.</p><div class="sutta">${s.p.map((t, i) => { const h = hit && i >= pos && i <= end; return para(t, h ? hit.hi || last.r.terms : null, `data-p="${i}"`, h, memo); }).join('')}</div>`
     : '<div class="note"><p>Nguồn số hoá để trống phần này, thường vì nội dung lặp lại bài trước. App không tự điền thêm.</p></div>'}
     <p class="small soft" style="margin-top:26px">${s.b === 'vt' ? 'Luận của ngài Buddhaghosa (thế kỷ V), không phải lời kinh. Trưởng lão Nanamoli dịch Pāli sang Anh, Ni sư Thích Nữ Trí Hải dịch Việt.' : 'Hòa thượng Thích Minh Châu dịch.'} Bản số hoá: ${s.f === 'b' ? 'BuddhaSasana (budsas.net)' : 'SuttaCentral'}.${s.l ? ` <a class="link" href="https://chuaphucminh.com/${esc(s.l)}/" target="_blank" rel="noopener">Xem bài này ở trang Chùa Phúc Minh</a>.` : ''}${/^th/.test(s.u) ? ' Phần văn xuôi kể tiểu sử là chú giải; các câu kệ là lời kinh.' : /^ja/.test(s.u) ? ' Đây là truyện tiền thân kể theo chú giải, không phải bài kinh.' : ''}</p>
     <div class="nextprev">${[[-1, 'Bài trước'], [1, 'Bài sau']].map(([d, n]) => near(d) ? `<a href="${go(near(d).u)}" data-replace><span>${n}</span>${esc(title(near(d)))}</a>` : '').join('')}</div></div>`;
@@ -534,7 +544,7 @@ view.addEventListener('click', (e) => {
   }
   if (b.dataset.replace !== undefined) { e.preventDefault(); location.replace(b.getAttribute('href')); return; }
   if (b.dataset.shelf !== undefined) { shelf = b.dataset.shelf; saved(); return; }
-  if (b.dataset.book !== undefined) { results(last.q, { book: b.dataset.book || undefined, extra: last.extra, answer: last.answer }); if (b.dataset.top !== undefined) scrollTo(0, 0); return; }
+  if (b.dataset.book !== undefined) { results(last.q, { book: b.dataset.book || undefined, extra: last.extra, pick: last.pick, answer: last.answer }); if (b.dataset.top !== undefined) scrollTo(0, 0); return; }
   if (b.dataset.fs) { store.set('fs', +b.dataset.fs); applyLook(); settings(); return; }
   if (b.dataset.gloss) { store.set('gloss', b.dataset.gloss === 'true'); settings(); return; }
   if (b.dataset.theme) { store.set('theme', b.dataset.theme); applyLook(); settings(); return; }
@@ -593,7 +603,7 @@ function route() {
     if (!q.trim()) { location.replace('#/'); return; }
     remember(q);
     const keep = last?.q === q && back !== undefined ? last : null;
-    results(q, keep ? { book: keep.book, extra: keep.extra, answer: keep.answer } : {});
+    results(q, keep ? { book: keep.book, extra: keep.extra, pick: keep.pick, answer: keep.answer } : {});
     if (keep && last !== keep && keep.shown > last.shown) { const f = last.shown; last.shown = keep.shown; drawHits(f); }
   } else if (tab === 'kinh') browse(a, b);
   else if (tab === 'tudien') dictionary();

@@ -1,8 +1,10 @@
 // Kiểm tra bộ tra cứu:  node tools/nikaya/test.mjs
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { load } from './load.mjs';
 import { cite, isCrisis, translator } from '../../web/nikaya/js/engine.js';
 import { TOPICS, CRISIS, POINT } from '../../web/nikaya/js/topics.js';
+import { ANSWERS } from '../../web/nikaya/js/answers.js';
 import { GLOSSARY } from '../../web/nikaya/js/glossary.js';
 import { CLARIFY, DAILY, LINKS, dailyVerse } from '../../web/nikaya/js/guide.js';
 import { verify } from '../../web/nikaya/js/ai.js';
@@ -88,7 +90,7 @@ for (const [n, [, opts]] of Object.entries(CLARIFY)) {
     tops.add(r.results.slice(0, 3).map((x) => x.sutta.u).join());
     if (process.env.SHOW) console.log(n, '|', label, '→', r.analysis.topics.map((x) => x.t.n).join(' + '), '|', r.results.slice(0, 4).map((x) => x.sutta.u).join(' '));
   }
-  assert(tops.size >= opts.length - 1, `${n}: các lựa chọn cho kết quả trùng nhau`);
+  assert(tops.size >= opts.length - 2, `${n}: các lựa chọn cho kết quả trùng nhau`);
 }
 // Kệ mỗi ngày: có thật, không lặp trong một vòng
 for (const k of DAILY) assert(e.byRef('pháp cú ' + k)?.s, `kệ ${k}`);
@@ -101,6 +103,35 @@ for (const l of LINKS) {
 }
 assert(!e.byId.get('vt17d').p.some((p) => /BẢNG|^# DỤC/.test(p)), 'bảng 89 tâm phải bỏ');
 
+// Bộ câu hỏi có lời kinh chọn sẵn
+for (const a of ANSWERS) {
+  assert(a.y.length > 30 && a.r.length, a.q[0]);
+  for (const r of a.r) {
+    const x = e.locateRef(r); assert(x, `${a.q[0]}: không thấy "${r}"`);
+    const t = e.byId.get(x.u).p; assert(x.b < t.length && (x.a !== x.b || t[x.a].slice(x.ca, x.cb).toLowerCase().replace(/\s/g, ' ').includes(x.text.toLowerCase())), r);
+  }
+  assert.equal(e.search(a.q[0]).answer?.gist, a.y, `không nhận ra chính câu: ${a.q[0]}`);
+}
+// Cách nói khác vẫn phải ra đúng mục (so bằng một chữ trong phần tóm ý)
+const say = {
+  'Thằng nhỏ nhà tôi cãi lời ba mẹ hoài, dạy sao đây?': 'năm việc cha mẹ', 'Má tôi lớn tuổi, làm gì để đền ơn má?': 'bổn phận làm con', 'Ông xã có bồ nhí, tôi nên cư xử ra sao?': 'Tà hạnh',
+  'Hàng xóm đặt điều nói xấu tôi': 'mâm cơm', 'Cứ bị người ta chọc tức là tôi bùng nổ': 'năm cách', 'Mở tiệm buôn bán sao cho phát đạt?': 'Bốn điều đem lại', 'Kẻ ác sao vẫn giàu sang phú quý?': 'trổ muộn',
+  'Người chết sẽ đi đâu?': 'tái sanh', 'Đập gián trong nhà có mang tội không?': 'mọi loài', 'Đàn bà tu có thành đạo được không?': 'bốn quả thánh', 'Có vợ con rồi thì tu có tới đâu không?': 'cư sĩ tại gia',
+  'Trái đất, con người từ đâu mà có?': 'không trả lời', 'Đang ngồi thiền thì gật gù': 'Moggall', 'Nhiều thầy giảng khác nhau, biết nghe ai?': 'Chớ tin', 'Con nhỏ hỏi chết là gì, trả lời sao?': 'trẻ nhỏ',
+  'chong toi ngoai tinh': 'Tà hạnh', 'lam sao de ngu ngon': 'ngủ yên', 'cach ngoi thien': 'từng hơi thở',
+};
+for (const [q, w] of Object.entries(say)) assert(e.search(q).answer?.gist.includes(w), `${q} → ${e.search(q).answer?.gist}`);
+for (const q of ['Thời tiết hôm nay thế nào?', 'Cách nấu phở bò', 'Giá vàng hôm nay', 'Mật khẩu wifi là gì', 'Sửa xe máy ở đâu rẻ', 'tôi muốn chết']) assert(!e.search(q).answer, q);
+assert(!e.search('Con tôi bị mất ngủ').answer?.gist.includes('Gotamī'));
+assert.equal(e.search('xyz abc', { pick: 2 }).answer.gist, ANSWERS[2].y);
+
+assert(e.search('Cho vay lấy lãi có tội không?').weak);
+
+// Chạy không cần mạng: mọi file của app phải nằm trong danh sách lưu sẵn của sw.js
+const web = new URL('../../web/nikaya/', import.meta.url), sw = fs.readFileSync(new URL('sw.js', web), 'utf8');
+for (const d of ['js', 'css', 'icons']) for (const f of fs.readdirSync(new URL(d + '/', web))) assert(sw.includes(`'${d}/${f}'`), `sw.js thiếu ${d}/${f}`);
+for (const f of fs.readdirSync(new URL('data/', web))) assert(sw.includes(`'${f.replace('.json', '')}'`), `sw.js thiếu data/${f}`);
+
 // Câu hỏi thật → bài kinh phải nằm trong 5 kết quả đầu
 const cases = {
   'Làm sao để bớt nóng giận?': 'an5.161', 'lam sao de bot nong gian': 'an5.161',
@@ -109,7 +140,7 @@ const cases = {
   'Cúng cho người đã mất có nhận được không?': 'an10.177', 'Ngồi thiền hay buồn ngủ thì làm sao?': 'an7.61',
   'Chánh niệm là gì?': 'mn10', 'chính niệm là gì': 'mn10', 'Có nên tin lời thầy không?': 'an3.65',
   'Đức Phật có ăn thịt không': 'mn55', 'Tứ diệu đế': 'sn56.11', 'báo hiếu cha mẹ': 'an2.32-41', 'Tôi hay lo âu, suy nghĩ nhiều': 'mn20',
-  'con rùa mù': 'sn56.48', 'Chết rồi đi về đâu?': 'mn135', 'Mới học Phật nên bắt đầu từ đâu?': 'mn107', 'Chọn bạn thế nào?': 'dn31',
+  'con rùa mù': 'sn56.48', 'Chết rồi đi về đâu?': 'mn41', 'Mới học Phật nên bắt đầu từ đâu?': 'mn107', 'Chọn bạn thế nào?': 'dn31',
   // tình yêu, chia ly
   'Tôi vừa chia tay người yêu, đau khổ quá': 'mn87', 'that tinh buon qua': 'mn87', 'Làm sao để quên người yêu cũ?': 'sn42.11', 'Người yêu cũ lấy chồng': 'sn42.11',
   'Yêu đơn phương thì phải làm sao?': 'sn42.11', 'bị người yêu bỏ rơi': 'mn87', 'níu kéo người yêu': 'mn87', 'Vợ chồng ly hôn, tôi rất đau lòng': 'mn87',

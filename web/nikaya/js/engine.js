@@ -4,6 +4,8 @@
 //   3. Quét toàn bộ kinh một lượt, chấm điểm từng đoạn, gộp đoạn trùng lặp.
 import { TOPICS, CRISIS, POINT, COMPOUNDS, NOT_DEATH } from './topics.js';
 import { GLOSSARY } from './glossary.js';
+import { ANSWERS } from './answers.js';
+import { SYNONYMS } from './synonyms.js';
 
 export const BOOKS = {
   dn: { name: 'Trường Bộ', abbr: 'Trường Bộ', code: 'DN' },
@@ -122,14 +124,30 @@ export class Engine {
   }
 
   // ── Phân tích câu hỏi ──
-  analyze(question) {
+  /** Từ khoá đã chuẩn hoá sẵn, lập một lần cho mỗi cách gõ (có dấu / không dấu) */
+  triggers(plain) {
+    this.trig ||= {};
+    if (this.trig[plain]) return this.trig[plain];
+    const fold = plain ? plainWord : normWord, key = (s) => words(s).map(fold);
+    const topics = new Map();          // chữ đầu → các cụm, để không phải dò cả bảng
+    for (const t of TOPICS) for (const g of t.q) { const k = key(g); if (!topics.has(k[0])) topics.set(k[0], []); topics.get(k[0]).push([k.length, k, t, g]); }
+    const syn = new Map();
+    SYNONYMS.forEach((g, i) => g.split('|').forEach((x) => { const k = key(x); if (!syn.has(k[0])) syn.set(k[0], []); syn.get(k[0]).push([k, i]); }));
+    for (const l of syn.values()) l.sort((a, b) => b[0].length - a[0].length);
+    return (this.trig[plain] = {
+      topics, syn, compounds: COMPOUNDS.map(key), things: new Set(NOT_DEATH.map(fold)), mat: fold(plain ? 'mat' : 'mất'),
+      intents: INTENTS.map((it) => [it, it.q.split('|').map(key)]),
+    });
+  }
+
+  analyze(question, known) {
     const q = question.trim().slice(0, 500);
     const list = words(q);
-    const plain = !hasMarks(q) && !this.properlyPlain(q);
+    const plain = known ?? (!hasMarks(q) && !this.properlyPlain(q));
     const fold = plain ? plainWord : normWord;
     const toks = list.map(fold);
     const used = new Array(toks.length).fill(false);
-    const key = (s) => words(s).map(fold);
+    const trig = this.triggers(plain);
     const findAt = (ph, free) => {
       const out = [];
       for (let i = 0; i + ph.length <= toks.length; i++) {
@@ -142,19 +160,17 @@ export class Engine {
     const crisis = isCrisis(q);
 
     const intents = [];
-    for (const it of INTENTS) {
-      for (const t of it.q.split('|')) {
-        const k = key(t);
+    for (const [it, keys] of trig.intents) {
+      for (const k of keys) {
         if (findAt(k).length) { if (!intents.includes(it)) intents.push(it); }
       }
     }
 
     // Chủ đề: cụm dài khớp trước, chữ đã thuộc một cụm thì không khớp lại cho cụm ngắn hơn
     const blocked = new Array(toks.length).fill(false);
-    for (const c of COMPOUNDS) { const k = key(c); for (const i of findAt(k)) for (let j = i; j < i + k.length; j++) blocked[j] = true; }
-    const mat = fold(plain ? 'mat' : 'mất'), things = new Set(NOT_DEATH.map(fold));
-    const cand = [];
-    for (const t of TOPICS) for (const g of t.q) { const k = key(g); cand.push([k.length, k, t, g]); }
+    for (const k of trig.compounds) { for (const i of findAt(k)) for (let j = i; j < i + k.length; j++) blocked[j] = true; }
+    const { mat, things } = trig;
+    const cand = [...new Set(toks)].flatMap((w) => trig.topics.get(w) || []);
     cand.sort((a, b) => b[0] - a[0]);
     const topics = new Map();
     let level = Infinity, pending = [];
@@ -179,7 +195,7 @@ export class Engine {
 
     // Chữ còn lại: tìm đúng như người hỏi viết
     const stop = plain ? STOP_PLAIN : STOP;
-    for (const it of intents) for (const t of it.q.split('|')) { const k = key(t); findAt(k, true).forEach((i) => claim(i, k.length)); }
+    for (const [it, keys] of trig.intents) if (intents.includes(it)) for (const k of keys) { findAt(k, true).forEach((i) => claim(i, k.length)); }
     const runs = [];
     let run = [];
     toks.forEach((w, i) => {
@@ -204,6 +220,81 @@ export class Engine {
     let n = 0;
     for (const c of this.scan(this.tok, this.starts, [{ ids, plain: false }])[0].values()) n += c;
     return n >= 20;
+  }
+
+  // ── Câu hỏi đã có lời kinh chọn sẵn ──
+  /** Đặc điểm của một câu hỏi: chủ đề, chữ mang nội dung, và (nhẹ hơn) mọi chữ */
+  features(q, plain) {
+    const a = this.analyze(q, plain), f = new Map(), fold = plain ? plainWord : normWord;
+    const stop = plain ? STOP_PLAIN : STOP, { syn, compounds } = this.triggers(plain);
+    const t = a.words.map(fold), done = new Array(t.length).fill(false);
+    // các cách nói cùng nghĩa → một đặc điểm chung ('=số nhóm'); cụm dài xét trước
+    const hits = [];
+    t.forEach((w, i) => { for (const [k, g] of syn.get(w) || []) if (k.every((x, j) => t[i + j] === x)) hits.push([i, k.length, g]); });
+    const inCompound = t.map(() => false);
+    for (const k of compounds) for (let i = 0; i + k.length <= t.length; i++) if (k.every((x, j) => t[i + j] === x)) for (let j = 0; j < k.length; j++) inCompound[i + j] = true;
+    hits.sort((x, y) => y[1] - x[1]);
+    const taken = new Array(t.length).fill(0);
+    for (const [i, n, g] of hits) {
+      if (n === 1 && inCompound[i]) continue;
+      let free = true;
+      for (let j = i; j < i + n; j++) if (taken[j] && taken[j] !== n) free = false;
+      if (!free) continue;
+      for (let j = i; j < i + n; j++) { taken[j] = n; done[j] = true; }
+      f.set('=' + g, g === SYNONYMS.length - 1 ? 0.3 : 1.2);
+    }
+    t.forEach((w, i) => { if (!done[i] && !stop.has(w)) f.set(w, 1); });
+    for (const i of a.intents) f.set('?' + i.id, 0.3);
+    for (const x of a.topics) f.set('#' + x.t.n, 0.7);
+    return f;
+  }
+
+  answerIndex(plain) {
+    this.aidx ||= {};
+    if (this.aidx[plain]) return this.aidx[plain];
+    const list = [], df = new Map();
+    ANSWERS.forEach((a, i) => {
+      const seen = new Set();
+      for (const q of a.q) { const f = this.features(plain ? strip(q.toLowerCase().normalize('NFC')) : q, plain); list.push({ i, q, f }); for (const k of f.keys()) seen.add(k); }
+      for (const k of seen) df.set(k, (df.get(k) || 0) + 1);
+    });
+    const idf = (k) => Math.log(1 + ANSWERS.length / (df.get(k) || 0.5));
+    for (const e of list) e.sum = [...e.f].reduce((n, [k, w]) => n + w * idf(k), 0);
+    return (this.aidx[plain] = { list, idf });
+  }
+
+  /** Mục gần nghĩa nhất với câu hỏi: [{i, q, sim}] giảm dần, mỗi mục một lần */
+  matchAnswers(question, plain) {
+    const { list, idf } = this.answerIndex(plain), f = this.features(question, plain);
+    const sum = [...f].reduce((n, [k, w]) => n + w * idf(k), 0);
+    // ý chính của câu hỏi: đặc điểm nặng nhất (không tính chủ đề và ý định)
+    const core = [...f].filter(([k]) => !/^[#?]/.test(k)).sort((a, b) => b[1] * idf(b[0]) - a[1] * idf(a[0])).slice(0, 1).map((x) => x[0]);
+    const best = new Map();
+    for (const e of list) {
+      let common = 0;
+      for (const [k, w] of f) if (e.f.has(k)) common += Math.min(w, e.f.get(k)) * idf(k);
+      let sim = common / (0.55 * e.sum + 0.45 * sum);
+      if (core.length && !e.f.has(core[0])) sim *= 0.65;
+      if (common / sum < 0.45) sim *= 0.8;          // câu hỏi còn nhiều ý mà mục này không nói tới
+      if (sim > (best.get(e.i)?.sim || 0)) best.set(e.i, { i: e.i, q: e.q, sim });
+    }
+    return [...best.values()].sort((a, b) => b.sim - a.sim);
+  }
+
+  /** "dn31~chữ trong đoạn+2" → {u, a, b, ca, cb} bắt đầu từ câu có chữ ấy */
+  locateRef(ref) {
+    const [, u, text, plus] = ref.match(/^([^~]+)~(.+?)(?:\+(\d+))?$/), s = this.byId.get(u);
+    const low = (t) => t.normalize('NFC').toLowerCase().replace(/\s/g, ' ');
+    const a = s ? s.p.findIndex((t) => low(t).includes(low(text))) : -1;
+    if (a < 0) return null;
+    const b = Math.min(s.p.length - 1, a + (+plus || 0));
+    let ca = 0;
+    if (a === b && !s.p[a].startsWith('> ')) {
+      const head = s.p[a].slice(0, low(s.p[a]).indexOf(low(text)));
+      for (const m of head.matchAll(/[.!?;:…][”’]?\s+/g)) ca = m.index + m[0].length;
+      if (ca < 120) ca = 0;
+    }
+    return { u, a, b, ca, cb: s.p[b].length, text };
   }
 
   // Cụm từ → dãy mã chữ. Trả về null nếu có chữ không xuất hiện trong kinh.
@@ -395,6 +486,24 @@ export class Engine {
     }
     for (const r of out) delete r.bag;
 
+    for (const r of out) { const p = this.passages[r.pi]; r.x = { u: r.sutta.u, a: p.a, b: p.b, ca: p.ca, cb: p.cb }; }
+    // Câu hỏi khớp một mục đã chọn sẵn → đưa đúng các đoạn ấy lên đầu
+    let answer = null, near = [];
+    if (!a.crisis && !opts.book && a.words.length) {
+      const m = this.matchAnswers(a.q, a.plain);
+      if (ANSWERS[opts.pick]) m.unshift({ i: opts.pick, q: ANSWERS[opts.pick].q[0], sim: 1 });      // AI đã chọn mục
+      if (m[0]?.sim >= 0.52) {
+        const e = ANSWERS[m[0].i];
+        answer = { gist: e.y, q: m[0].q, sim: m[0].sim };
+        const picked = e.r.map((ref) => this.locateRef(ref)).filter(Boolean).map(({ text, ...x }) => ({
+          x, sutta: this.byId.get(x.u), answer: true, like: [], more: [], key: '', hi: [{ ids: this.compile(text, false), w: 1, plain: false }],
+        }));
+        const have = new Set(picked.map((p) => p.x.u));
+        out.splice(0, out.length, ...picked, ...out.filter((r) => !have.has(r.sutta.u)).slice(0, limit));
+      }
+      near = m.filter((x, k) => (answer ? x.i !== m[0].i && x.sim >= 0.3 : x.sim >= 0.22)).slice(0, 3).map((x) => ANSWERS[x.i].q.includes(x.q) ? x.q : ANSWERS[x.i].q[0]);
+    }
+
     const literal = a.runs.length === 1 && !a.intents.length && a.words.length <= 5 || (a.words.length <= 4 && !a.intents.length);
     let exact = null;
     if (literal && !a.crisis) {
@@ -406,9 +515,9 @@ export class Engine {
         if (n) exact = { suttas: ss.size, times: n };
       }
     }
-    const weak = !a.crisis && !(opts.book && !out.length) && (!out.length || (!groups.some((g) => g.topic || g.ai) && !exact && (out[0].cover < 0.6 || max < 6)));
+    const weak = !answer && !a.crisis && !(opts.book && !out.length) && (!out.length || (!groups.some((g) => g.topic || g.ai) && !exact && (out[0].cover < 0.6 || max < 6 || a.words.length >= 4)));
     return {
-      analysis: a, results: out, weak, exact, suttaCount,
+      analysis: a, results: out, answer, near, weak, exact, suttaCount,
       groups: groups.filter((g, i) => gw[i]), missing: groups.filter((g, i) => !gw[i]).map((g) => g.n),
       terms: phrases.filter((p, i) => hits[i].size), titles: a.crisis ? [] : this.byTitle(a),
       crisis: a.crisis,

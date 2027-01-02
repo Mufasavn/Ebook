@@ -149,3 +149,8 @@ ol.steps { padding-left: 22px; margin: 8px 0 12px; } ol.steps li { margin: 4px 0
 .field { width: 100%; min-height: 48px; font-size: 17px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--bg); padding: 0 14px; margin-top: 4px; }
 .checks label { display: flex; align-items: center; gap: 12px; min-height: 46px; font-size: 17px; overflow-wrap: anywhere; }
 .checks input { width: 22px; height: 22px; accent-color: var(--leaf); flex: none; }
+
+/* Ý chính của câu trả lời */
+.gist { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--leaf); border-radius: 14px; padding: 12px 16px; margin: 14px 0; }
+.gist b { color: var(--leaf); font-size: 15px; } .gist p { margin: 2px 0 6px; font-size: 17px; line-height: 1.5; }
+.near a { font-weight: 500; padding: 9px 14px; line-height: 1.35; }
