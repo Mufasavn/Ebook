@@ -99,7 +99,9 @@ const key = (s) => (s.normalize('NFC').match(/[\p{L}\p{M}\p{N}]+/gu) || []).map(
 export function verify(text, sources) {
   const used = new Set();
   // [1, 2] → [1][2]; bỏ số không có thật
-  let t = text.replace(/\*\*|__|^#+\s*/gm, '').replace(/\[(\d+(?:\s*[,;]\s*\d+)*)\]/g, (_, g) => g.split(/[,;]/).map((x) => +x).filter((n) => n >= 1 && n <= sources.length).map((n) => { used.add(n); return `[${n}]`; }).join(''));
+  let t = text.replace(/\*\*|__|^#+\s*/gm, '')
+    .replace(/\[([\d\s,;–-]+)\]/g, (m, g) => `[${g.replace(/(\d+)\s*[–-]\s*(\d+)/g, (x, a, b) => (+b >= +a && b - a < 20 ? Array.from({ length: b - a + 1 }, (_, i) => +a + i).join(',') : `${a},${b}`))}]`)
+    .replace(/\[(\d+(?:\s*[,;]\s*\d+)*)\]/g, (_, g) => g.split(/[,;]/).map((x) => +x).filter((n) => n >= 1 && n <= sources.length).map((n) => { used.add(n); return `[${n}]`; }).join(''));
   const all = sources.map((s) => ` ${key(s.text)} `);
   let fixed = 0;
   t = t.replace(/[“"]([^“”"]{2,600})[”"]/g, (m, q) => {

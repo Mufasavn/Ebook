@@ -21,6 +21,10 @@ GROUP = {'kp': 'Tiểu Tụng', 'dhp': 'Pháp Cú', 'ud': 'Phật Tự Thuyết'
          'thag': 'Trưởng Lão Tăng Kệ', 'thig': 'Trưởng Lão Ni Kệ', 'ja': 'Chuyện Tiền Thân'}
 
 
+# tb4-07 ghi: truyện 62–67 do cư sĩ Trần Phương Lan dịch → không lấy
+OTHER, NOT_HIS = 'từ số 62 đến số 67', {f'ja{i}' for i in range(62, 68)}
+
+
 class Text(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True); self.out = []; self.buf = []; self.skip = 0
@@ -43,10 +47,13 @@ def page(cache, name):
     path = f"{cache}/{name.replace('/', '__')}.htm"
     if not os.path.exists(path):
         os.makedirs(cache, exist_ok=True)
-        subprocess.run(['curl', '-sf', '-m', '40', '--retry', '2', '-o', path, BASE + name + '.htm'], check=True)
+        subprocess.run(['curl', '-sf', '-m', '40', '--retry', '2', '-o', path + '.part', BASE + name + '.htm'], check=True)
+        os.replace(path + '.part', path)      # chỉ nhận trang đã tải trọn vẹn
     raw = open(path, 'rb').read().decode('utf8', 'replace')
     p = Text(); p.feed(raw); p.flush()
     if not any('Thích Minh Châu' in x for x in p.out[:6]) and not name.startswith(T4): raise SystemExit(f'{name}: không ghi HT. Thích Minh Châu dịch')
+    for x in p.out:
+        if len(x) < 200 and re.search(r'(?i)\bdo .{2,60} dịch', x) and OTHER not in x.replace('\n', ' '): raise SystemExit(f'{name}: có ghi chú người dịch khác, cần xem lại: {x}')
     return p.out
 
 
@@ -55,9 +62,9 @@ NAV = re.compile(r'^(\[|Revised|last updated|[—-]*ooOoo-|Đầu trang|Ðầu t
 
 def clean(t):
     t = t.replace('\u00d0', '\u0110').replace('\u00f0', '\u0111').replace('\u00ad', '').replace('\ufffd', '')
-    t = re.sub(r'(^|[\s(\[—-])"(?=\s*[\w(-])', r'\1“', t)
+    t = re.sub(r'(^|[\s(\[—-])"(?=[ \t]*[\w(-])', r'\1“', t)
     t = t.replace('"', '”')
-    t = re.sub(r'“\s+', '“', t); t = re.sub(r'\s+”', '”', t)
+    t = re.sub(r'“[ \t]+', '“', t); t = re.sub(r'[ \t]+”', '”', t)
     t = re.sub(r'^-{1,2}\s*(?=\S)', '—', t)
     return re.sub(r' +([,;:!?.])(?!\.)', r'\1', t)
 
@@ -132,12 +139,15 @@ def main(cache, out):
     suttas = [s for u, s in keep.items() if u.startswith('kp')]
     for kind in PAGES:
         got, warn = collect(cache, kind)
+        got = [s for s in got if s['u'] not in NOT_HIS]
+        for s in got: s['p'] = [x for x in s['p'] if OTHER not in x]
         empty = [s['u'] for s in got if not s['p']]
         print(f"{GROUP[kind]}: {len(got)} mục, {sum(len(x.split()) for s in got for x in s['p'])} chữ", 'TRỐNG ' + ' '.join(empty) if empty else '')
         for w in warn: print('   số thứ tự trong nguồn lệch:', w)
         suttas += [keep.get(s['u'], s) for s in got]      # đã có bản SuttaCentral thì giữ bản đó
     kn['suttas'] = suttas
     sn = json.load(open(f'{out}/sn.json', encoding='utf8'))
+    sn['suttas'] = [s for s in sn['suttas'] if s['u'] != 'sn35.82']
     if not any(s['u'] == 'sn35.82' for s in sn['suttas']):
         ps = page(cache, 'u-kinh-tuongungbo/tu4-35b')
         i = next(i for i, x in enumerate(ps) if x.startswith('82.IX.'))

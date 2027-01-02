@@ -35,6 +35,7 @@ if len(sys.argv) > 3:       # thư mục trang budsas đã tải: mỗi đoạn 
     text['sn'] = [key(x) for x in B.page(sys.argv[3], 'u-kinh-tuongungbo/tu4-35b')]
     full = {k: ''.join(v) for k, v in text.items()}
     m2 = used = 0
+    lines = {k: {tuple(filter(None, map(key, x.split('\n')))) for p in ps for x in B.page(sys.argv[3], p)} for k, ps in B.PAGES.items()}
     for i in ('kn', 'sn'):
         for s in json.load(open(f'{out}/{i}.json'))['suttas']:
             if s.get('f') != 'b': continue
@@ -42,6 +43,8 @@ if len(sys.argv) > 3:       # thư mục trang budsas đã tải: mỗi đoạn 
             k = re.match('[a-z]+', s['u'])[0]
             for p in s['p']:
                 used += len(key(p))
+                if p.startswith('> ') and tuple(filter(None, map(key, p[2:].split('\n')))) not in lines.get(k, ()): bad += 1; print('SAI CHỖ XUỐNG DÒNG', s['u'], p[:60])
+                if re.search(r'“(\s|$)|[^\s(\[“‘—-]“\w', p) : bad += 1; print('SAI NGOẶC KÉP', s['u'], p[:200])
                 if key(p) not in full[k]: bad += 1; print('KHÔNG CÓ TRONG NGUỒN', s['u'], p[:60])
     print(f'Budsas: {m2} bài, giữ được {used / sum(map(len, full.values())):.1%} số chữ của các trang gốc (phần còn lại là tiêu đề, mục lục)')
 print(f'Đối chiếu {n} bài, lệch {bad}')

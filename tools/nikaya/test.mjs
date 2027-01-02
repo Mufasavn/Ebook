@@ -1,7 +1,7 @@
 // Kiểm tra bộ tra cứu:  node tools/nikaya/test.mjs
 import assert from 'node:assert/strict';
 import { load } from './load.mjs';
-import { cite } from '../../web/nikaya/js/engine.js';
+import { cite, isCrisis } from '../../web/nikaya/js/engine.js';
 import { TOPICS, CRISIS, POINT } from '../../web/nikaya/js/topics.js';
 import { GLOSSARY } from '../../web/nikaya/js/glossary.js';
 import { verify } from '../../web/nikaya/js/ai.js';
@@ -22,7 +22,7 @@ for (const [u, a] of Object.entries(POINT)) assert(has(a, u), `${u} không có "
 
 // Tiểu Bộ nhập từ budsas: đủ mục, không lặp tên do đọc nhầm tiêu đề
 const kn = (k) => e.suttas.filter((s) => new RegExp(`^${k}\\d`).test(s.u));
-for (const [k, n] of [['dhp', 26], ['ud', 80], ['it', 112], ['snp', 72], ['thig', 73], ['ja', 120]]) assert.equal(kn(k).length, n, k);
+for (const [k, n] of [['dhp', 26], ['ud', 80], ['it', 112], ['snp', 72], ['thig', 73], ['thag', 261], ['ja', 114]]) assert.equal(kn(k).length, n, k);
 assert.equal(new Set(e.suttas.map((s) => s.u)).size, e.suttas.length, 'mã bài bị trùng');
 assert.equal(kn('thag').filter((s) => s.t.includes('Uruvelà Kassapa')).length, 1);
 
@@ -38,6 +38,32 @@ for (const [names, text, pali] of GLOSSARY) {
 const gl = (t) => e.gloss(t).map(([a, b]) => t.slice(a, b));
 assert.deepEqual(gl('sống không phóng dật, như lý tác ý'), ['không phóng dật', 'như lý tác ý']);
 assert.equal(e.glossFor('trao hoi la gi').length, 1);
+
+// Kệ Pháp Cú: ngoặc đóng đúng chỗ, không dính dòng; không lẫn truyện của dịch giả khác
+assert(e.byId.get('dhp1').p[2].includes('cướp tôi”\nAi ôm'));
+assert(!e.byId.has('ja62') && !e.suttas.some((s) => s.p.some((p) => p.includes('Trần Phương Lan'))));
+
+// Khẩn cấp: bắt được nhiều cách nói, không báo nhầm
+const YES = ['không còn muốn sống', 'Tôi chẳng muốn sống', 'tôi muốn được chết', 'muốn kết thúc đời mình', 'uống thuốc ngủ để chết', 'cầm dao tự đâm', 'tôi muốn nhảy cầu', 'tôi muốn chấm dứt cuộc đời này', 'sống làm gì nữa', 'ước gì tôi chết đi', 'không thiết sống', 'em chán sống lắm rồi', 'tôi muốn tự tử', 'khong con muon song', 'toi muon chet', 'muon ket thuc cuoc doi', 'tu tu', 'toi dinh tu tu', 'hết muốn sống rồi', 'không muốn tiếp tục sống nữa', 'tôi không thể sống nổi nữa'];
+const NO = ['tu tu tap tai nha', 'hoc tu tu', 'tu hai muoi nam', 'chon song doc than', 'tôi không muốn chết', 'sợ chết', 'chết rồi đi về đâu', 'không muốn sống chung với mẹ chồng', 'chấm dứt luân hồi', 'chấm dứt khổ đau', 'từ bỏ sát sanh', 'người sắp chết', 'kết thúc mối quan hệ', 'làm gì để sống vui', 'từ bỏ đời sống gia đình'];
+for (const q of YES) assert(isCrisis(q), `bỏ sót: ${q}`);
+for (const q of NO) assert(!isCrisis(q), `báo nhầm: ${q}`);
+for (const q of YES) assert(!e.search(q).results.some((x) => ['sn4.23', 'sn22.87', 'sn35.87', 'sn54.9', 'mn144', 'mn145'].includes(x.sutta.u)), q);
+
+// Từ ghép và "mất …" không được hiểu nhầm
+const tp = (q) => e.search(q).analysis.topics.map((x) => x.t.n);
+for (const q of ['Con tôi mất tập trung khi học', 'Con tôi mất ngủ', 'Tôi vừa mất việc', 'mẹ tôi mất trí nhớ', 'sợ mất việc']) assert(!tp(q).some((n) => /^(Mất con|Sầu khổ|Xa cách)/.test(n)), `${q}: ${tp(q)}`);
+assert(tp('Con tôi mất').includes('Mất con, mất cháu'));
+for (const [q, n] of [['Làm sao để đưa ra quyết định đúng?', 'Thiền định'], ['Phật nói gì về thế giới này?', 'Năm giới'], ['Có nên tham gia hội nhóm không?', 'Tham ái, ham muốn'], ['chuyện tiền thân', 'Tiền bạc, tài sản']]) assert(!tp(q).includes(n), q);
+// Chữ vốn không dấu
+assert(e.search('tu').exact.times < 5000);      // không cộng cả từ, tự, tử…
+assert(!tp('ma').includes('Hiếu với cha mẹ'));
+assert(e.search('nong gian').results.length > 5 && tp('lo au').length);
+// Lọc theo bộ
+const turtle = e.search('rùa', { book: 'dn' });
+assert(!turtle.weak && !turtle.exact && !turtle.results.length);
+assert.equal(e.search('mn 10').para, undefined);
+assert.equal(e.search('Pháp cú 212').para, 3);
 
 // Câu hỏi thật → bài kinh phải nằm trong 5 kết quả đầu
 const cases = {
@@ -77,6 +103,8 @@ assert.match(cite(e.byId.get('dhp16'), ['> 210. “Chớ', '> 211. “Do']), /Ti
 const src = [{ cite: 'x', text: 'Này các Tỷ-kheo, có năm trừ khử hiềm hận này' }];
 const v = verify('Phật dạy “có năm trừ khử hiềm hận này” [1][7]. Ngài nói “hãy luôn mỉm cười với đời” [1, 9].', src);
 assert.equal(v.text, 'Phật dạy “có năm trừ khử hiềm hận này” [1]. Ngài nói hãy luôn mỉm cười với đời [1].');
+assert.deepEqual(verify('Ý này [1-3].', [src[0], src[0], src[0]]).used, [1, 2, 3]);
+assert.equal(verify('Ý [2–9].', [src[0], src[0]]).text, 'Ý [2].');
 assert.throws(() => verify('Không có nguồn.', src));
 console.log(bad ? `${bad} câu hỏi chưa đạt` : 'Tất cả đạt');
 process.exit(bad ? 1 : 0);

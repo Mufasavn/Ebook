@@ -1,15 +1,18 @@
-// Chạy không cần mạng. Mã app: lấy bản mới trước, mất mạng thì dùng bản đã lưu.
-// Dữ liệu kinh (data/) gần như không đổi: lấy từ máy trước. Khi tạo lại dữ liệu, tăng số của DATA.
-const SHELL = 'nikaya-app-v3';
-const DATA = 'nikaya-data-v2';
+// Mở app từ bản đã lưu trên máy nên mạng yếu hay mất mạng vẫn mở ngay.
+// Hai mã dưới đây là dấu vân tay của mã app và dữ liệu, do tools/nikaya/stamp.py ghi;
+// mã đổi → trình duyệt cài trọn bộ bản mới, lần mở sau dùng bản mới.
+const SHELL = 'nikaya-app-6be35724a6';
+const DATA = 'nikaya-data-82c8ce58d6';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/app.js', 'js/engine.js', 'js/topics.js', 'js/glossary.js', 'js/ai.js', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const BOOKS = ['index', 'dn', 'mn', 'sn', 'an', 'kn'].map((x) => `data/${x}.json`);
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
-    await (await caches.open(SHELL)).addAll(FILES);
+    // 'reload': bỏ qua bộ nhớ đệm thường của trình duyệt, tránh lưu nhầm bản cũ
+    const fresh = (f) => new Request(f, { cache: 'reload' });
+    await (await caches.open(SHELL)).addAll(FILES.map(fresh));
     const data = await caches.open(DATA);
-    for (const f of BOOKS) if (!(await data.match(f))) await data.add(f);
+    for (const f of BOOKS) if (!(await data.match(f))) await data.add(fresh(f));
     await self.skipWaiting();
   })());
 });
@@ -25,18 +28,9 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || !url.pathname.startsWith(new URL(self.registration.scope).pathname)) return;
-  const keep = async (name, res) => {
-    if (res.ok && res.type === 'basic' && !res.redirected) await (await caches.open(name)).put(e.request, res.clone());
-    return res;
-  };
-  if (url.pathname.includes('/data/')) {
-    e.respondWith((async () => (await (await caches.open(DATA)).match(e.request, { ignoreSearch: true })) || keep(DATA, await fetch(e.request)))());
-    return;
-  }
   e.respondWith((async () => {
-    try { return await keep(SHELL, await fetch(e.request, { cache: 'no-cache' })); } catch {
-      const c = await caches.open(SHELL);
-      return (await c.match(e.request, { ignoreSearch: true })) || (e.request.mode === 'navigate' && (await c.match('index.html'))) || Response.error();
-    }
+    const c = await caches.open(url.pathname.includes('/data/') ? DATA : SHELL);
+    const hit = (await c.match(e.request, { ignoreSearch: true })) || (e.request.mode === 'navigate' && (await c.match('index.html')));
+    return hit || fetch(e.request);
   })());
 });

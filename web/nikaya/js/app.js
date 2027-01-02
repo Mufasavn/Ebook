@@ -3,7 +3,7 @@ import * as AI from './ai.js';
 import { GLOSSARY } from './glossary.js';
 
 const view = document.getElementById('view');
-const VERSION = '1.2';
+const VERSION = '1.3';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = {
   get(k, d) { try { const v = localStorage.getItem('nikaya.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -13,8 +13,11 @@ let E = null, last = null, aiJob = null;
 
 // ── Tiện ích ──
 let tt;
+const toastEl = document.getElementById('toast'), sheet = document.getElementById('sheet');
+function openSheet(html) { document.body.append(toastEl); sheet.innerHTML = html; sheet.showModal(); }
 function toast(msg) {
-  const t = document.getElementById('toast');
+  const t = toastEl;
+  (sheet.open ? sheet : document.body).append(t);      // tấm trượt đang mở nằm trên mọi thứ khác
   t.textContent = msg; t.classList.add('on');
   clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200);
 }
@@ -135,10 +138,10 @@ const CRISIS_NOTE = `<div class="note warn"><p><b>Nếu bạn đang nghĩ đến
   <p>Hãy gọi ngay cho một người thân bạn tin, hoặc gọi cấp cứu <a href="tel:115">115</a>, hoặc đến cơ sở y tế gần nhất. Cơn đau này có người giúp được bạn.</p></div>`;
 
 function results(q, opts = {}) {
-  if (!opts.job) { aiJob?.abort(); aiJob = null; }
+  aiJob?.abort(); aiJob = null;
   const r = E.search(q, { book: opts.book, extra: opts.extra, limit: 40 });
   if (r.ref) { location.replace(go(r.ref.u, r.para)); return; }
-  last = { q, r, book: opts.book, extra: opts.extra, shown: 8 };
+  last = { q, r, book: opts.book, extra: opts.extra, answer: opts.answer, shown: opts.answer ? 10 : 8 };
   const names = r.groups.filter((g) => !g.ai).map((g) => `<strong>${esc(g.n)}</strong>`);
   const how = r.analysis.intents.map((i) => i.n);
   const words = [...new Set(r.terms.filter((t) => t.w >= 0.7).map((t) => t.text))];
@@ -162,6 +165,15 @@ function results(q, opts = {}) {
 function glossCards(q) {
   if (q.split(' ').length > 8) return '';
   return E.glossFor(q).slice(0, 2).map((g) => `<div class="note"><p><b>${esc(glossName(g))}</b>: ${esc(GLOSSARY[g][1])}</p><p class="small soft">Chú thích của app, không phải lời kinh.</p></div>`).join('');
+}
+/** Nút Lưu / Ghi chú và ghi chú trên mọi thẻ khớp với dữ liệu đã lưu */
+function syncCards() {
+  view.querySelectorAll('.hit[data-pi]').forEach((h) => {
+    const x = hitData(+h.dataset.pi), on = isSaved(x), b = h.querySelector('[data-act=save]');
+    b.textContent = on ? 'Đã lưu' : 'Lưu'; b.setAttribute('aria-pressed', on);
+    h.querySelector('[data-act=note]').textContent = noteLabel(x);
+    h.querySelector('[data-note]').innerHTML = noteHtml(x);
+  });
 }
 function drawHits(from) {
   const { r } = last, box = view.querySelector('#hits');
@@ -190,7 +202,9 @@ function drawHits(from) {
 // ── AI ──
 function aiPanel() {
   const box = view.querySelector('#ai'), { r } = last;
-  if (r.crisis || !store.get('key', '') || last.book) return;
+  if (r.crisis || last.book) return;
+  if (last.answer) { box.innerHTML = last.answer; return; }
+  if (!store.get('key', '')) return;
   box.innerHTML = '<button class="btn quiet" data-act="ai" style="width:100%;margin:12px 0 0">Nhờ AI tóm tắt từ các lời kinh này</button>';
 }
 async function runAI() {
@@ -203,7 +217,10 @@ async function runAI() {
     if (!last.extra) {
       const extra = await AI.expand(key, q, job.signal);
       if (!live()) return;
-      if (extra.length) { results(q, { extra, job }); }
+      if (extra.length) {       // chỉ vẽ lại danh sách đoạn kinh, không đụng tới ô hỏi người dùng có thể đang gõ
+        last = { ...last, extra, r: E.search(q, { extra, limit: 40 }), shown: 8 };
+        view.querySelector('#hits').innerHTML = ''; drawHits(0);
+      }
     }
     say('<div class="ai" aria-live="polite"><p class="soft" style="margin:0">AI đang đọc các đoạn kinh…</p></div>');
     const src = last.r.results.slice(0, 10).map((x) => ({ cite: cite(x.sutta, E.passageText(x.pi)), text: plainText(E.passageText(x.pi)) }));
@@ -211,8 +228,9 @@ async function runAI() {
     const a = await AI.answer(key, q, src, job.signal);
     if (!live()) return;
     if (last.shown < src.length) { const f = last.shown; last.shown = src.length; drawHits(f); }
-    say(`<section class="ai"><h2>AI tóm tắt</h2>${a.text.split(/\n+/).map((p) => `<p>${esc(p).replace(/\[(\d+)\]/g, '<button class="ref" data-ref="$1" aria-label="Xem đoạn kinh số $1">$1</button>')}</p>`).join('')}
-      <div class="small soft">Đây là lời của AI, có thể sai. Bấm số để đọc lời kinh gốc.</div></section>`);
+    last.answer = `<section class="ai"><h2>AI tóm tắt</h2>${a.text.split(/\n+/).map((p) => `<p>${esc(p).replace(/\[(\d+)\]/g, '<button class="ref" data-ref="$1" aria-label="Xem đoạn kinh số $1">$1</button>')}</p>`).join('')}
+      <div class="small soft">Đây là lời của AI, có thể sai. Bấm số để đọc lời kinh gốc.</div></section>`;
+    say(last.answer);
   } catch (e) { fail(e); }
 }
 
@@ -242,11 +260,11 @@ function browse(b, ch) {
 }
 
 // ── Đọc một bài ──
-function reader(u, p) {
+function reader(u, p, back) {
   const s = E.byId.get(u);
   if (!s) { view.innerHTML = '<h1>Không có bài kinh này</h1><p><a class="link" href="#/kinh">Xem mục lục kinh điển</a></p>'; return; }
   const near = (d) => { const n = E.suttas[s.i + d]; return n && n.b === s.b ? n : null; };
-  const pos = p === undefined ? -1 : +p;
+  const pos = /^\d+$/.test(p ?? '') ? +p : -1;
   // đến từ kết quả tìm: tô lại từ khoá ở đoạn đó
   const hit = last?.r.results.find((r) => r.sutta === s && E.passages[r.pi].a === pos);
   const end = hit ? E.passages[hit.pi].b : pos;
@@ -261,6 +279,7 @@ function reader(u, p) {
     <div class="nextprev">${[[-1, 'Bài trước'], [1, 'Bài sau']].map(([d, n]) => near(d) ? `<a href="${go(near(d).u)}" data-replace><span>${n}</span>${esc(title(near(d)))}</a>` : '').join('')}</div></div>`;
   drawMine(u);
   const el = pos > 0 && view.querySelector(`[data-p="${pos}"]`);
+  if (back !== undefined) { scrollTo(0, back); return; }      // quay lại: giữ nguyên chỗ đang đọc
   if (el) el.scrollIntoView({ block: 'start' }); else scrollTo(0, 0);
   store.set('reading', { u, p: Math.max(0, pos) });
 }
@@ -314,20 +333,18 @@ pickBar.addEventListener('click', (e) => {
 });
 
 // ── Tấm trượt: giải nghĩa từ, viết ghi chú ──
-const sheet = document.getElementById('sheet');
 const glossName = (g) => { const n = GLOSSARY[g][0].replace('*', '').split('|')[0]; return n[0].toUpperCase() + n.slice(1); };
 function showGloss(g) {
   const [names, text, pali] = GLOSSARY[g], other = names.split('|').slice(1);
-  sheet.innerHTML = `<h2>${esc(glossName(g))}</h2><p class="mean">${esc(text)}</p>
+  openSheet(`<h2>${esc(glossName(g))}</h2><p class="mean">${esc(text)}</p>
     <p class="small soft">${other.length ? `Cũng viết: ${esc(other.join(', '))}. ` : ''}Pāli: <i lang="pi">${esc(pali)}</i>. Chú thích của app, không phải lời kinh.</p>
-    <div class="row"><a class="btn quiet" href="${esc(askHref(glossName(g)))}">Tìm trong kinh</a><button class="btn" data-close>Đóng</button></div>`;
-  sheet.showModal();
+    <div class="row"><a class="btn quiet" href="${esc(askHref(glossName(g)))}">Tìm trong kinh</a><button class="btn" data-close>Đóng</button></div>`);
 }
 function editNote(x, done) {
   const old = findSaved(x)?.note || '', s = E.byId.get(x.u);
-  sheet.innerHTML = `<form><h2>Ghi chú</h2><p class="small soft">${esc(title(s))} (${code(s)})${x.whole ? '' : ' – đoạn này cũng được lưu lại'}</p>
+  openSheet(`<form><h2>Ghi chú</h2><p class="small soft">${esc(title(s))} (${code(s)})${x.whole ? '' : ' – đoạn này cũng được lưu lại'}</p>
     <textarea rows="5" maxlength="5000" aria-label="Nội dung ghi chú" placeholder="Điều bạn muốn nhớ về lời kinh này">${esc(old)}</textarea>
-    <div class="row">${old ? '<button type="button" class="btn quiet" data-del>Xoá ghi chú</button>' : ''}<button type="button" class="btn quiet" data-close>Huỷ</button><button class="btn">Lưu ghi chú</button></div></form>`;
+    <div class="row">${old ? '<button type="button" class="btn quiet" data-del>Xoá ghi chú</button>' : ''}<button type="button" class="btn quiet" data-close>Huỷ</button><button class="btn">Lưu ghi chú</button></div></form>`);
   const write = (note) => {
     const list = store.get('saved', []), i = list.findIndex((y) => savedKey(y) === savedKey(x));
     const item = { ...(i < 0 ? x : list[i]), note: note || undefined };
@@ -342,7 +359,6 @@ function editNote(x, done) {
     write(v);
   });
   sheet.querySelector('[data-del]')?.addEventListener('click', () => write(''));
-  sheet.showModal();
   const t = sheet.querySelector('textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
 }
 sheet.addEventListener('click', (e) => {
@@ -354,9 +370,9 @@ function dictionary() {
   const order = GLOSSARY.map((_, g) => g).sort((a, b) => by(a).localeCompare(by(b), 'vi'));
   view.innerHTML = `<div class="bar"><a href="#/kinh">‹ Lùi</a><div class="t"></div></div><h1>Giải nghĩa từ khó</h1><p class="soft" style="margin:0">Chú thích của app, không phải lời kinh.</p>
     <input id="find" type="search" aria-label="Tìm từ" placeholder="Tìm từ" autocomplete="off">
-    <dl class="dict">${order.map((g) => `<div><dt>${esc(by(g))} <i lang="pi">${esc(GLOSSARY[g][2])}</i></dt><dd>${esc(GLOSSARY[g][1])}</dd></div>`).join('')}</dl><p id="none" class="soft" hidden>Chưa có từ này.</p>`;
+    <dl class="dict">${order.map((g) => `<div><dt>${esc(by(g))} <i lang="pi">${esc(GLOSSARY[g][2])}</i></dt><dd>${esc(GLOSSARY[g][1])}${GLOSSARY[g][0].includes('|') ? ` <span class="soft small">Cũng viết: ${esc(GLOSSARY[g][0].split('|').slice(1).join(', '))}.</span>` : ''}</dd></div>`).join('')}</dl><p id="none" class="soft" hidden>Chưa có từ này.</p>`;
   const flat = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-  const rows = [...view.querySelectorAll('.dict > div')].map((d) => [d, flat(d.textContent)]);
+  const rows = [...view.querySelectorAll('.dict > div')].map((d, i) => [d, flat(d.textContent + ' ' + GLOSSARY[order[i]][0])]);
   view.querySelector('#find').addEventListener('input', (e) => {
     const q = flat(e.target.value.trim());
     let n = 0;
@@ -402,7 +418,7 @@ function settings() {
     <p class="small soft">Khoá chỉ lưu trên máy này. Chỉ khi bạn bấm nhờ AI, câu hỏi và các đoạn kinh tìm được mới gửi tới Google. Ở gói miễn phí, Google có thể dùng nội dung đó để cải thiện dịch vụ, nên đừng viết điều quá riêng tư.</p>
     <h2>Về bản kinh</h2>
     <p>Lời kinh là bản dịch của Hòa thượng Thích Minh Châu, giữ nguyên văn. Bốn bộ Trường, Trung, Tương Ưng, Tăng Chi lấy từ <a class="link" href="https://suttacentral.net" target="_blank" rel="noopener">SuttaCentral</a>; Tiểu Bộ lấy từ <a class="link" href="https://budsas.net/uni/index.htm" target="_blank" rel="noopener">BuddhaSasana</a>. Bài trong Trường Bộ, Trung Bộ có liên kết tới <a class="link" href="https://chuaphucminh.com" target="_blank" rel="noopener">Chùa Phúc Minh</a> để đối chiếu.</p>
-    <p>Trường Bộ, Trung Bộ và Pháp Cú (423 kệ) có đủ. Tương Ưng Bộ có vài mục nguồn để trống; cuối Tăng Chi Bộ thiếu một loạt mục ngắn lặp lại. Tiểu Bộ chỉ gồm các tập do Hòa thượng dịch: Chuyện Thiên Cung, Chuyện Ngạ Quỷ và Chuyện Tiền Thân từ số 121 là của dịch giả khác nên không đưa vào.</p>
+    <p>Trường Bộ, Trung Bộ và Pháp Cú (423 kệ) có đủ. Tương Ưng Bộ có vài mục nguồn để trống; cuối Tăng Chi Bộ thiếu một loạt mục ngắn lặp lại. Tiểu Bộ chỉ gồm các tập do Hòa thượng dịch: Chuyện Thiên Cung, Chuyện Ngạ Quỷ và Chuyện Tiền Thân số 62–67 và từ số 121 là của dịch giả khác nên không đưa vào.</p>
     <p class="small soft">Phiên bản ${VERSION}. Các câu đã hỏi, đoạn đã lưu và ghi chú chỉ nằm trên máy này.</p>
     <button class="btn quiet" data-act="clearq">Xoá các câu đã hỏi</button>`;
   view.querySelector('#keyform')?.addEventListener('submit', async (e) => {
@@ -428,7 +444,7 @@ view.addEventListener('click', (e) => {
     return;
   }
   if (b.dataset.replace !== undefined) { e.preventDefault(); location.replace(b.getAttribute('href')); return; }
-  if (b.dataset.book !== undefined) { results(last.q, { book: b.dataset.book || undefined, extra: last.extra }); return; }
+  if (b.dataset.book !== undefined) { results(last.q, { book: b.dataset.book || undefined, extra: last.extra, answer: last.answer }); return; }
   if (b.dataset.fs) { store.set('fs', +b.dataset.fs); applyLook(); settings(); return; }
   if (b.dataset.gloss) { store.set('gloss', b.dataset.gloss === 'true'); settings(); return; }
   if (b.dataset.theme) { store.set('theme', b.dataset.theme); applyLook(); settings(); return; }
@@ -440,13 +456,9 @@ view.addEventListener('click', (e) => {
   const hit = b.closest('.hit'), cur = location.hash.split('/')[2];
   switch (b.dataset.act) {
     case 'open': hit.querySelector('.sutta').classList.remove('clamp'); b.remove(); break;
-    case 'save': { const x = hitData(+hit.dataset.pi), on = toggle(x); b.textContent = on ? 'Đã lưu' : 'Lưu'; b.setAttribute('aria-pressed', on); hit.querySelector('[data-note]').innerHTML = noteHtml(x); hit.querySelector('[data-act=note]').textContent = noteLabel(x); break; }
+    case 'save': toggle(hitData(+hit.dataset.pi)); syncCards(); break;
     case 'note': {
-      const x = hitData(+hit.dataset.pi);
-      editNote(x, () => {
-        hit.querySelector('[data-note]').innerHTML = noteHtml(x); b.textContent = noteLabel(x);
-        const s = hit.querySelector('[data-act=save]'); s.textContent = 'Đã lưu'; s.setAttribute('aria-pressed', true);
-      });
+      editNote(hitData(+hit.dataset.pi), syncCards);
       break;
     }
     case 'note-saved': editNote(view.savedList[+hit.dataset.saved], saved); break;
@@ -481,14 +493,14 @@ function route() {
   document.body.classList.toggle('reading', tab === 'doc');
   const cur = { '': 'ask', hoi: 'ask', kinh: 'kinh', luu: 'luu', caidat: 'caidat', tudien: 'kinh' }[tab];
   document.querySelectorAll('#tabs a').forEach((x) => (x.dataset.tab === cur ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
-  if (tab === 'doc') { reader(a, b); return; }
+  if (tab === 'doc') { reader(a, b, back); return; }
   if (tab === 'hoi') {
     let q = ''; try { q = decodeURIComponent(h.slice(6)); } catch { /* địa chỉ hỏng */ }
     if (!q.trim()) { location.replace('#/'); return; }
     remember(q);
-    const keep = last?.q === q && back ? last : null;
-    results(q, keep ? { book: keep.book, extra: keep.extra } : {});
-    if (keep && last !== keep && keep.shown > 8) { last.shown = keep.shown; drawHits(8); }
+    const keep = last?.q === q && back !== undefined ? last : null;
+    results(q, keep ? { book: keep.book, extra: keep.extra, answer: keep.answer } : {});
+    if (keep && last !== keep && keep.shown > last.shown) { const f = last.shown; last.shown = keep.shown; drawHits(f); }
   } else if (tab === 'kinh') browse(a, b);
   else if (tab === 'tudien') dictionary();
   else if (tab === 'luu') saved();
@@ -497,7 +509,7 @@ function route() {
   scrollTo(0, back || 0);
 }
 addEventListener('scroll', () => { if (where && where === (location.hash || '#/')) spots.set(where, scrollY); }, { passive: true });
-addEventListener('hashchange', (e) => { moved = true; if (!history.state?.seen) { spots.delete(location.hash); history.replaceState({ seen: 1 }, ''); } route(); });
+addEventListener('hashchange', () => { moved = true; if (where) spots.set(where, scrollY); if (!history.state?.seen) { spots.delete(location.hash); history.replaceState({ seen: 1 }, ''); } route(); });
 history.scrollRestoration = 'manual';
 history.replaceState({ seen: 1 }, '');
 

@@ -2,7 +2,7 @@
 //   1. Cắt kinh thành đoạn ngắn (~60–150 chữ), đánh số từng chữ.
 //   2. Phân tích câu hỏi: ý định, chủ đề, từ khoá → danh sách cụm từ cần tìm trong kinh.
 //   3. Quét toàn bộ kinh một lượt, chấm điểm từng đoạn, gộp đoạn trùng lặp.
-import { TOPICS, CRISIS, POINT } from './topics.js';
+import { TOPICS, CRISIS, POINT, COMPOUNDS, NOT_DEATH } from './topics.js';
 import { GLOSSARY } from './glossary.js';
 
 export const BOOKS = {
@@ -36,6 +36,19 @@ export const plainWord = (w) => {
 const WORD = /[\p{L}\p{M}\p{N}]+/gu;
 const words = (s) => s.normalize('NFC').match(WORD) || [];
 const hasMarks = (s) => /[\u0300-\u036fđ]/i.test(s.normalize('NFD').replace(/Đ/g, 'đ'));
+
+const strip = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+const CRISIS_RE = CRISIS.re.map((r) => [
+  new RegExp(`(^| )${r.replace(/ \?\$/g, '$')}( |$)`.replace('$)( |$)', '$)')),
+  new RegExp(CRISIS.unsure[r] || `(^| )${strip(r)}`),
+]);
+/** Câu hỏi có dấu hiệu muốn kết thúc đời mình? */
+export function isCrisis(q) {
+  const t = words(q.toLowerCase()).join(' '), plain = !hasMarks(t);
+  return CRISIS_RE.some(([a, b]) => (plain ? b : a).test(t));
+}
+// Một âm tiết tiếng Việt viết không dấu, như "tu", "tham", "ma"
+const SYLLABLE = /^[bcdghklmnpqrstvx]{0,3}[aeiouy]{1,3}(c|ch|m|n|ng|nh|p|t)?$/;
 
 // Chữ chức năng, không mang nội dung khi tìm
 const STOP = new Set(`ai à ạ anh bà bạn bao bằng bị biết bởi các cách cái cần cho chỉ chị chúng có con còn của cũng cứ dạy đã đang đây đấy để đến đều đi điều đó đối được đức em gì giải giáo giúp giùm hãy hay hỏi hơn khi kinh không là làm lại lắm lên lúc lý mà mấy mình mỗi một muốn nào này nên nếu ngài ngay ngài nghĩa người như nhưng những nhiều nói ở ông phải phật pháp qua quá ra rằng rất rồi sao sẽ sự ta tại thật thấy thế theo thì thích thích tìm tôi trả trên trong trước từ từng tới và vào vậy về vẫn vì việc với xin xem đạo lời thường gặp hiện nay luôn bài đoạn câu nhờ chút tụi cháu dùng khiến đâu thời khác đúng sai mới vừa bỏ hết chưa đừng bớt ơi vậy hả nhé nha nhau xử`.split(/\s+/).map(normWord));
@@ -111,7 +124,7 @@ export class Engine {
   analyze(question) {
     const q = question.trim().slice(0, 500);
     const list = words(q);
-    const plain = !hasMarks(q);
+    const plain = !hasMarks(q) && !this.properlyPlain(q);
     const fold = plain ? plainWord : normWord;
     const toks = list.map(fold);
     const used = new Array(toks.length).fill(false);
@@ -125,7 +138,7 @@ export class Engine {
     };
     const claim = (i, n) => { for (let j = i; j < i + n; j++) used[j] = true; };
 
-    const crisis = CRISIS.q.some((t) => findAt(key(t)).length);
+    const crisis = isCrisis(q);
 
     const intents = [];
     for (const it of INTENTS) {
@@ -136,6 +149,9 @@ export class Engine {
     }
 
     // Chủ đề: cụm dài khớp trước, chữ đã thuộc một cụm thì không khớp lại cho cụm ngắn hơn
+    const blocked = new Array(toks.length).fill(false);
+    for (const c of COMPOUNDS) { const k = key(c); for (const i of findAt(k)) for (let j = i; j < i + k.length; j++) blocked[j] = true; }
+    const mat = fold(plain ? 'mat' : 'mất'), things = new Set(NOT_DEATH.map(fold));
     const cand = [];
     for (const t of TOPICS) for (const g of t.q) { const k = key(g); cand.push([k.length, k, t, g]); }
     cand.sort((a, b) => b[0] - a[0]);
@@ -147,6 +163,8 @@ export class Engine {
       // không dấu: chữ đơn quá mơ hồ ("gian" = giận/gian/giàn) nên chỉ nhận khi câu hỏi rất ngắn
       if (plain && n === 1 && toks.length > 3) continue;
       for (const i of findAt(k, true)) {
+        if (n === 1 && blocked[i]) continue;
+        if (k[n - 1] === mat && n > 1 && things.has(toks[i + n])) continue;      // mất ngủ, mất việc…
         pending.push([i, n]);
         if (!topics.has(t)) topics.set(t, { at: i, said: [] });
         topics.get(t).said.push(g);
@@ -174,6 +192,17 @@ export class Engine {
       runs: runs.map((r) => r.map((i) => list[i])),
       words: list,
     };
+  }
+
+  /** Viết không dấu mà vốn đúng chính tả ("tu", "tham lam"): kinh có đúng chữ ấy thì không coi là gõ thiếu dấu */
+  properlyPlain(q) {
+    const list = words(q.toLowerCase());
+    if (!list.length || list.length > 4 || !list.every((w) => SYLLABLE.test(w))) return false;
+    const ids = this.compile(q, false);
+    if (!ids) return false;
+    let n = 0;
+    for (const c of this.scan(this.tok, this.starts, [{ ids, plain: false }])[0].values()) n += c;
+    return n >= 20;
   }
 
   // Cụm từ → dãy mã chữ. Trả về null nếu có chữ không xuất hiện trong kinh.
@@ -220,7 +249,7 @@ export class Engine {
   search(question, opts = {}) {
     const a = this.analyze(question);
     const ref = this.byRef(question);
-    if (ref) return { ref: ref.s || ref, para: ref.p, analysis: a, results: [], titles: [ref.s || ref], groups: [], missing: [], terms: [], weak: false, exact: null, suttaCount: 1, crisis: false };
+    if (ref) return { ref: ref.s || ref, para: ref.s ? ref.p : undefined, analysis: a, results: [], titles: [ref.s || ref], groups: [], missing: [], terms: [], weak: false, exact: null, suttaCount: 1, crisis: false };
     const phrases = [];
     const add = (group, text, w, plain = false) => {
       const ids = this.compile(text, plain);
@@ -369,11 +398,11 @@ export class Engine {
       if (ids) {
         const m = this.scan(this.tok, this.starts, [{ ids, plain: a.plain }])[0];
         const ss = new Set(); let n = 0;
-        for (const [x, c] of m) { ss.add(this.passages[x].s); n += c; }
+        for (const [x, c] of m) { if (opts.book && this.suttas[this.passages[x].s].b !== opts.book) continue; ss.add(this.passages[x].s); n += c; }
         if (n) exact = { suttas: ss.size, times: n };
       }
     }
-    const weak = !a.crisis && (!out.length || (!groups.some((g) => g.topic || g.ai) && !exact && (out[0].cover < 0.6 || max < 6)));
+    const weak = !a.crisis && !(opts.book && !out.length) && (!out.length || (!groups.some((g) => g.topic || g.ai) && !exact && (out[0].cover < 0.6 || max < 6)));
     return {
       analysis: a, results: out, weak, exact, suttaCount,
       groups: groups.filter((g, i) => gw[i]), missing: groups.filter((g, i) => !gw[i]).map((g) => g.n),

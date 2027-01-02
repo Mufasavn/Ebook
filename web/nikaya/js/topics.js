@@ -45,7 +45,7 @@ export const TOPICS = [
   T('Bổn phận người tại gia', 'người tại gia|cư sĩ tại gia|cư sĩ|phật tử|sống tại gia|bổn phận|sáu phương|đời sống gia đình|đạo làm người|đối nhân xử thế|hàng xóm|nhân viên|chủ tớ', 'nam cư sĩ|người gia chủ|sáu phương|đầy đủ tín|gia chủ', 'dn31 an8.54 sn55.37 an8.25 sn55.7 an8.49'),
   T('Tiền bạc, tài sản', 'tiền bạc|tiền|làm giàu|giàu có|giàu|tài sản|tài chính|của cải|tiêu tiền|tiết kiệm|quản lý tiền|phá sản|kinh tế|tài lộc', 'tài sản|thâu hoạch|tháo vát|phung phí|tài sản cần chia bốn|thăng bằng, điều hòa', 'an8.54 an5.41 an4.61 dn31~tài_sản an4.255 an4.62 sn3.19'),
   T('Nghèo khó, nợ nần', 'nghèo|nghèo khó|nghèo khổ|nợ|nợ nần|mắc nợ|thiếu nợ', 'nghèo khổ|mắc nợ|không nợ|nghèo', 'an6.45 an4.62 sn11.14 an4.197 dn26~nghèo'),
-  T('Nghề nghiệp, làm ăn', 'nghề nghiệp|công việc|làm ăn|buôn bán|kinh doanh|chánh mạng|nghề|nuôi mạng|đi làm|nghề sát sinh|bán thịt|bán rượu|thành công|thất bại|sự nghiệp', 'buôn bán|nghề nghiệp|tháo vát|chánh mạng|tà mạng|nuôi mạng', 'an5.177 an8.54 an4.79 mn117~tà_mạng an3.19 an3.20'),
+  T('Nghề nghiệp, làm ăn', 'nghề nghiệp|mất việc|thất nghiệp|công việc|làm ăn|buôn bán|kinh doanh|chánh mạng|nghề|nuôi mạng|đi làm|nghề sát sinh|bán thịt|bán rượu|thành công|thất bại|sự nghiệp', 'buôn bán|nghề nghiệp|tháo vát|chánh mạng|tà mạng|nuôi mạng', 'an5.177 an8.54 an4.79 mn117~tà_mạng an3.19 an3.20'),
   T('Rượu, cờ bạc', 'rượu|uống rượu|bia|say rượu|say xỉn|cờ bạc|đánh bạc|ma túy|ma tuý|chất gây nghiện|thuốc lá', 'đam mê các loại rượu|rượu men|rượu nấu|đam mê cờ bạc|cờ bạc|say sưa', 'dn31~rượu an8.40~rượu an8.54 an5.174 mn54'),
   T('Lời nói', 'lời nói|ăn nói|cách nói|nói chuyện|giao tiếp|chánh ngữ|khẩu nghiệp|lời hay', 'lời nói|nói đúng thời|nói lời chân thật|nói lời lợi ích|ái ngữ|lời nói khéo nói', 'an5.198 mn58 mn21 mn41~nói mn139 an10.176~nói'),
   T('Nói dối', 'nói dối|nói láo|lừa dối|gian dối|dối trá|thật thà|trung thực|nói thật', 'nói láo|cố ý nói láo|từ bỏ nói láo|nói lời chân thật|vọng ngữ', 'mn61 an3.28 an8.40~láo an10.176~láo mn41~vọng_ngữ'),
@@ -133,7 +133,18 @@ export const TOPICS = [
 // Khi người hỏi có dấu hiệu muốn kết thúc đời mình: không trích các bài kể chuyện tự sát
 // (SN 4.23, 22.87, 35.87, 54.9, MN 144, 145), chỉ đưa các bài nâng đỡ và lời khuyên tìm người giúp.
 export const CRISIS = {
-  q: 'tự tử|tự sát|muốn chết|không muốn sống|chán sống|kết liễu|tự vẫn|không thiết sống|tự hại|tự làm đau|kết thúc cuộc đời|chết cho xong|chết đi cho rồi|chết quách|sống để làm gì|không muốn tồn tại'.split('|'),
+  // Chạy trên câu viết thường, chữ cách nhau một khoảng trắng. Thà báo nhầm còn hơn bỏ sót.
+  re: [
+    '(không|chẳng|chả|hết|đâu)( còn| thể)*( muốn| thiết| thiết tha)( gì)?( tiếp tục| phải)? sống(?! (chung|xa|kiểu|ở (quê|thành phố|nhà|đây|nước)|(với|cùng) (chồng|vợ|mẹ|bố|ba|cha|gia đình|nhà chồng|bạn)))',
+    '(không|chẳng|hết)( thể)? sống( tiếp| thêm)?( được| nổi)( nữa)?$', '(không|chẳng)( còn)? muốn( tiếp tục)? tồn tại', 'chán sống', 'muốn biến mất',
+    '(?<!không |chưa |chẳng |chả )(?<!không còn )muốn( được| tìm| đi)?( đến)?( cái)? chết', '(ước gì|giá mà|giá như|phải chi|thà)( \\S+){0,3} chết',
+    '(kết thúc|chấm dứt|kết liễu|huỷ hoại|hủy hoại|tước đi|từ bỏ)( cái| chính| tất cả| luôn)*( cuộc đời| đời| mạng sống| mạng| tính mạng| tánh mạng| sự sống| sinh mạng)( mình| tôi| em| của mình| này|$)', '(kết thúc|chấm dứt) cuộc sống( này| của mình| mình| tôi|$)',
+    'uống thuốc( \\S+){0,4} chết', '(cách|thuốc)( nào)?( để| gì)? chết (nhanh|không đau|nhẹ)', 'nhảy (cầu|lầu|sông)', 'treo cổ', 'thắt cổ', 'cắt (cổ )?tay( tự| mình|$)', 'rạch tay', 'tự đâm', 'tự kết liễu',
+    'chết (cho xong|quách|cho rồi|đi cho rồi|cho nhẹ|phứt)', 'sống (để )?làm gì( nữa|$)', 'sống không nổi',
+    'tự tử', 'tự sát', 'tự vẫn', 'tự vận', 'quyên sinh', 'tự hại( mình| bản thân|$)', 'tự làm đau',
+  ],
+  // Gõ không dấu: "tu tu" còn là "từ từ", "tự tu"; "tu hai" còn là "từ hai" → chỉ nhận khi có chữ đi kèm
+  unsure: { 'tự tử': '(^|(muon|dinh|nghi den|y dinh|y nghi|toan|se|da|ve|nguoi|hanh vi) )tu tu(?! (tap|hoc|hanh|tu|thoi|lam))', 'tự hại( mình| bản thân|$)': '(muon|dinh|hay) tu hai( minh| ban than|$)', 'tự vận': '(muon|dinh) tu van' },
   k: 'mũi tên|sầu, bi, khổ, ưu, não|lòng từ|nương tựa chính mình|được làm người'.split('|'),
   s: ['sn36.6', 'kp9', 'sn47.13', 'sn56.48', 'sn45.2', 'sn22.1'],
 };
@@ -161,3 +172,8 @@ export const POINT = {
   'mn27': 'dấu chân voi', 'mn24': 'trạm xe', 'an8.19': 'tuần tự', 'an10.2': 'dụng ý', 'sn22.101': 'trứng gà', 'an8.54': 'đầy đủ sự tháo vát', 'sn3.1': 'không nên khinh thường',
   'sn42.8': 'hối hận', 'kp9': 'tấm lòng người mẹ', 'sn45.2': 'thiện bạn hữu', 'sn56.48': 'con rùa mù', 'an3.88': 'tuệ giải thoát', 'mn3': 'thừa tự pháp',
 };
+
+// Từ ghép thường ngày chứa một chữ trùng tên chủ đề ("quyết định" không phải thiền định)
+export const COMPOUNDS = 'quyết định|nhất định|ổn định|xác định|khẳng định|định nghĩa|định hướng|dự định|ý định|giả định|nhận định|cố định|quy định|phủ định|chỉ định|định kiến|định cư|thẩm định|gia định|thế giới|giới thiệu|giới hạn|giới trẻ|giới tính|biên giới|ranh giới|môi giới|phân giới|tham gia|tham khảo|tham quan|tham dự|tham vấn|tham mưu|tiền thân|tiền đề|tiền bối|tiền nhân|tiền đồ|tiền sử|tâm sự|trung tâm|quan tâm|tâm lý|tâm thần|tâm huyết|quyết tâm|an tâm|yên tâm|tâm đắc|bận tâm|trọng tâm|tâm linh|sân bay|sân chơi|sân khấu|sân nhà|sân vườn|sân trường|mặt trời|bầu trời|trời ơi|trời mưa|ngoài trời|yêu cầu|yêu thích|yêu quái|bệnh viện|bố trí|công bố|phân bố|tuyên bố|bố cục|giết thời gian|bia mộ|tấm bia|điềm đạm|ma sát|bà mẹ|phước lộc'.split('|');
+// "mất" + chữ này là mất đồ vật, khả năng… chứ không phải qua đời
+export const NOT_DEATH = 'ngủ|tập|việc|tiền|trí|lòng|niềm|đồ|điện|xe|ví|thời|kiểm|bình|tự|phương|gốc|hứng|động|cân|cảm|ý|nước|máu|sức|nhà|danh|uy|phẩm|định|an|công|điểm|liên|kết|hết|dạy|gì|khả|quyền|cơ|tài|của|hy|tinh|nết|vui'.split('|');
