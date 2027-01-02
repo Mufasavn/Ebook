@@ -51,7 +51,7 @@ Câu cá giải trí	Phật tử có được giết muỗi không?
 Nói xấu sau lưng người khác có nghiệp gì?	Bị xúc phạm, mắng chửi thì nên làm gì?
 Trốn thuế có phải ăn cắp không?	Năm giới là gì?
 Xem phim lậu có phạm giới không?	Năm giới là gì?
-Hút thuốc có tội không?	Năm giới là gì? | Uống một chút rượu có phạm giới không?
+Hút thuốc có tội không?	Hút thuốc có phạm giới không?
 Mặc đẹp, trang điểm có trái đạo không?	Nghe nhạc, xem phim có phạm giới không?
 Nghe nhạc, xem phim có phạm giới không?	Nghe nhạc, xem phim có phạm giới không?
 Vì sao có người đẹp người xấu?	Vì sao có người giàu, người nghèo?
@@ -74,7 +74,7 @@ Phật có biết hết mọi chuyện không?
 Trời Phật có thưởng phạt không?	Mọi việc có phải đều do nghiệp quá khứ, số phận không? | Phật có cứu được tôi không?
 Ai tạo ra Phật?	Đức Phật có phải là thần không?
 Phật giáo có tin vào Thượng đế không?	Đức Phật có phải là thần không? | Mọi việc có phải đều do nghiệp quá khứ, số phận không?
-Phật dạy gì về phụ nữ?	Phụ nữ có thể giác ngộ không?
+Phật dạy gì về phụ nữ?	Phụ nữ có thua kém đàn ông không?
 Kinh nào nên đọc mỗi ngày?	Kinh nào nên đọc mỗi ngày?
 Đọc kinh không hiểu thì có ích không?	Học nhiều kinh mà không hành có ích không? | Tụng kinh có lợi ích gì?
 Có phải ăn chay mới là Phật tử?	Ăn chay có phước hơn ăn mặn không?
@@ -170,7 +170,7 @@ Phật có phải là ông trời không?	Đức Phật có phải là thần kh
 Nhà sư ăn thịt được không?	Ăn chay có phước hơn ăn mặn không?
 Thầy chùa đi xe sang có đúng không?	Có nên tin lời thầy không?
 Kinh sách nhiều quá, tin cái nào?	Có nên tin lời thầy không?
-Đàn bà có kinh nguyệt có được tụng kinh không?	Tụng kinh có lợi ích gì? | Phụ nữ có thể giác ngộ không?
+Đàn bà có kinh nguyệt có được tụng kinh không?	Phụ nữ đến kỳ có được tụng kinh không?
 Tôi tu hoài mà không thấy gì	Khi nào thì biết mình tiến bộ trong tu tập?
 Tôi bận con nhỏ, làm sao tu?	Không có thời gian tu
 Mới bước vào đạo nên làm gì trước?	Mới học Phật nên bắt đầu từ đâu?
@@ -302,7 +302,7 @@ Cho đi thì được gì?	Bố thí có lợi ích gì?
 Coi tử vi trên mạng	Có nên đi coi bói không?
 Người lính giết giặc bảo vệ nước	Chiến tranh giết địch có tội không?
 Quan chức ăn hối lộ	Phật dạy gì về chính trị và người lãnh đạo?
-Đức Phật là nhân vật có thật không?	Đức Phật có phải là thần không? | Tại sao đức Phật bỏ vợ con đi tu?
+Đức Phật là nhân vật có thật không?	Đức Phật là nhân vật có thật không?
 Thầy trên YouTube nói mỗi người mỗi kiểu	Có nên tin lời thầy không?
 Mất niềm tin vào đạo	Làm sao để có lòng tin vững chắc?
 Tụng kinh bằng tiếng Pali có linh hơn không?	Tụng kinh có lợi ích gì?
@@ -771,3 +771,60 @@ Lịch chiếu phim
 Con mèo kêu thế nào	
 Cách giặt áo trắng	
 Nhạc hay nhất năm nay	
+Giận quá	Làm sao để bớt nóng giận?
+Tôi đang buồn	Tôi buồn mà không biết vì sao
+Lo quá	Tôi lo lắng về tương lai
+Sợ chết	Tôi sợ chết
+Ghen	Ghen tuông trong tình yêu
+Cô đơn quá	Tôi cô đơn
+Mất ngủ	Làm sao để ngủ ngon?
+Thất tình quá	Chia tay người yêu, tôi đau khổ
+Dạ thầy ơi con hay nóng giận với vợ	Làm sao để bớt nóng giận? | Vợ chồng nên đối xử với nhau thế nào?
+Thưa thầy, con mới mất mẹ	Người thân mới mất, tôi đau buồn quá
+Bạch thầy, làm sao để hết lười biếng ạ?	Làm sao để siêng năng?
+Cho con hỏi chết rồi có linh hồn không ạ	Có linh hồn không? | Chết rồi đi về đâu?
+Chào bạn, tôi muốn hỏi về nghiệp	Thế nào là nghiệp?
+Xin cho tôi hỏi vô ngã là gì vậy	Vô ngã là gì?
+Alo, ngồi thiền đau chân quá thì sao	Ngồi thiền bị đau chân thì làm sao?
+Mọi người ơi, chồng mình ngoại tình thì phải làm sao	Chồng tôi ngoại tình
+Con xin hỏi năm giới là những gì ạ	Năm giới là gì?
+Dạ cho em hỏi cúng cho người chết có ích không	Cúng cho người đã mất có nhận được không?
+Dạ con bị bạn lừa tiền	Bị lừa đảo mất hết tiền
+Thầy ơi con muốn xuất gia	Có nên xuất gia không?
+Vợ tôi phản bội tôi theo người khác	Chồng tôi ngoại tình
+Bạn trai phản bội em	Chồng tôi ngoại tình | Chia tay người yêu, tôi đau khổ
+Bị bạn thân phản bội	Làm sao để tha thứ, hết thù oán? | Thế nào là bạn xấu, bạn ác?
+Tôi muốn đổi việc mà phân vân	Làm sao để ra quyết định sáng suốt?
+Bị đuổi việc rồi	Tôi thất bại
+Ngủ nhiều quá, lười quá	Làm sao để siêng năng?
+Vợ tôi theo đạo Chúa, tôi theo đạo Phật	Đạo Phật khác đạo khác thế nào? | Vợ chồng có gặp lại nhau kiếp sau không?
+Con dạy hoài không nghe	Con tôi hư, không nghe lời, phải dạy thế nào?
+Nữ giới tu có được như nam giới không?	Phụ nữ có thua kém đàn ông không? | Phụ nữ có thể giác ngộ không?
+Người ta nói đàn bà nghiệp nặng hơn đàn ông	Phụ nữ có thua kém đàn ông không?
+Giữ tám giới trong một ngày thế nào?	Bát quan trai là gì?
+Hút thuốc lá có hại cho việc tu không?	Hút thuốc có phạm giới không?
+Đức Phật có phải người thật không?	Đức Phật là nhân vật có thật không? | Đức Phật có phải là thần không?
+Đang hành kinh có được lạy Phật không?	Phụ nữ đến kỳ có được tụng kinh không?
+Quan Thế Âm Bồ Tát là ai?	Quan Âm có trong kinh Nikaya không?
+Làm người ác có sanh làm thú không?	Con vật có thể thành người không? | Chết rồi đi về đâu?
+Từ bi là gì?	Từ bi hỷ xả là gì? | Rải tâm từ thế nào, có lợi ích gì?
+Tu quá sức có nên không?	Tinh tấn là gì?
+Karaoke có phạm giới không?	Nghe nhạc, xem phim có phạm giới không?
+Xin chào	
+Chào buổi sáng	
+Cảm ơn	
+Test	
+Hôm nay thứ mấy?	
+Năm nay tuổi gì hợp?	Có nên đi coi bói không?
+Tháng mấy thì có mưa?	
+Mua gà ở đâu ngon?	
+Chó nhà tôi bị bệnh	
+Vợ tôi mang bầu	
+Con mấy tuổi thì biết nói?	
+chong toi phan boi toi	Chồng tôi ngoại tình
+cho con hoi lam sao het buon	Tôi buồn mà không biết vì sao
+toi muon bo ruou	Uống một chút rượu có phạm giới không? | Tôi nghiện điện thoại, mạng xã hội
+me toi bi benh nang	Thân bị bệnh, làm sao để tâm không bệnh? | Chăm sóc người bệnh thế nào cho đúng?
+bo toi moi chet	Người thân mới mất, tôi đau buồn quá
+co ma that khong	Người chết có về thăm nhà không?
+Khổ quá thầy ơi	Tôi buồn mà không biết vì sao | Con đường tu tập để thoát khổ | Con đường tu tập để thoát khổ

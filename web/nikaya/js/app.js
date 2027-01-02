@@ -1,11 +1,11 @@
-import { Engine, BOOKS, cite, place, title, code, translator } from './engine.js';
+import { Engine, bare, BOOKS, cite, place, title, code, translator } from './engine.js';
 import * as AI from './ai.js';
 import { GLOSSARY } from './glossary.js';
 import { ANSWERS } from './answers.js';
 import { CLARIFY, LINKS, dailyVerse } from './guide.js';
 
 const view = document.getElementById('view');
-const VERSION = '1.7';
+const VERSION = '1.8';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = {
   get(k, d) { try { const v = localStorage.getItem('nikaya.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -165,7 +165,7 @@ function results(q, opts = {}) {
       ${r.exact ? `<div class="soft small">Cụm “${esc(q)}” có ${r.exact.times.toLocaleString('vi')} lần trong ${r.exact.suttas.toLocaleString('vi')} bài kinh.</div>` : ''}
       <details><summary>Những từ đã tìm trong kinh</summary><div class="small soft">${esc(words.join(', '))}</div></details></div>` : ''}
     ${r.weak ? `<div class="note warn"><p><b>${r.results.length ? 'Chưa thấy lời kinh trả lời rõ câu này.' : 'Không tìm thấy trong kinh.'}</b></p><p>${r.results.length ? 'Dưới đây chỉ là những đoạn có chữ gần giống, có thể không liên quan. ' : ''}Hãy thử hỏi bằng từ khác, hoặc ${store.get('key', '') ? 'bấm nhờ AI bên dưới' : 'hỏi ngắn hơn'}.</p></div>` : ''}
-    <div id="gist">${gistBox(r)}</div>${clarifyBox(r) || nearBox(r)}${r.crisis ? '' : glossCards(q)}
+    <div id="gist">${gistBox(r)}</div>${clarifyBox(r)}${r.answer && clarifyBox(r) ? '' : nearBox(r)}${r.crisis ? '' : glossCards(q)}
     <div id="ai"></div>
     ${r.titles.length ? `<div class="group">Bài kinh có tên này</div><ul class="list">${r.titles.map((s) => `<li><a href="${go(s.u)}"><span class="grow">${esc(title(s))}</span><span class="end">${code(s)}</span></a></li>`).join('')}</ul>` : ''}
     ${r.crisis || (!r.results.length && !opts.book) ? '' : `<div class="filters" role="group" aria-label="Lọc theo bộ kinh">${[['', 'Tất cả'], ...Object.entries(BOOKS).map(([k, b]) => [k, b.abbr])].map(([k, n]) => `<button data-book="${k}" aria-pressed="${(opts.book || '') === k}">${n}</button>`).join('')}</div>`}
@@ -177,7 +177,8 @@ function results(q, opts = {}) {
   drawHits(0);
   aiPanel();
 }
-const gistBox = (r) => (r.answer ? `<div class="gist"><p class="small soft">App hiểu bạn hỏi: “${esc(r.answer.q)}”</p><b>Ý chính</b><p>${esc(r.answer.gist)}</p><span class="small soft">App tóm lược, không phải lời kinh. Xin đọc các đoạn kinh bên dưới.</span></div>` : '');
+const sameAsk = (r) => bare(r.answer.q).toLowerCase() === bare(r.analysis.q).toLowerCase();
+const gistBox = (r) => (r.answer ? `<div class="gist">${sameAsk(r) ? '' : `<p class="small soft">App hiểu bạn hỏi: “${esc(r.answer.q)}”</p>`}<b>Ý chính</b><p>${esc(r.answer.gist)}</p><span class="small soft">App tóm lược, không phải lời kinh. Xin đọc các đoạn kinh bên dưới.</span></div>` : '');
 /** Những câu gần nghĩa đã có lời kinh chọn sẵn */
 function nearBox(r) {
   if (!r.near?.length) return '';

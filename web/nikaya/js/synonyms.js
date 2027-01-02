@@ -3,7 +3,7 @@
 export const SYNONYMS = [
   // người
   'cha mẹ|ba mẹ|bố mẹ|ba má|cha|mẹ|ba|bố|má|tía|u|thầy u|song thân|đấng sinh thành',
-  'con cái|con trai|con gái|con tôi|con em|con mình|con hư|thằng nhỏ|con nhỏ|thằng con|đứa nhỏ|đứa con|tụi nhỏ|trẻ con|con nít|với con',
+  'con cái|con trai tôi|con gái tôi|con trai lớn|con tôi|con em|con mình|con hư|thằng nhỏ|con nhỏ|thằng con|đứa nhỏ|đứa con|tụi nhỏ|trẻ con|con nít|với con',
   'vợ chồng|chồng|vợ|ông xã|bà xã|phu thê|hôn nhân|cưới|lập gia đình|vợ con|có gia đình',
   'người yêu|bạn trai|bạn gái|bồ|người thương|crush|người mình yêu',
   'anh em|anh chị em|anh em ruột|chị em|họ hàng|dòng họ',
@@ -16,6 +16,7 @@ export const SYNONYMS = [
   'thầy|sư|giảng sư|vị thầy|thầy giảng|đạo sư',
   // gia đình
   'không nghe lời|cãi lời|không vâng lời|con hư|hư|bướng|lì|quậy|ngỗ nghịch|hỗn|cãi lại|nổi loạn',
+  'trọng nam khinh nữ|trọng nam|con trai|con gái|sinh con gái|sinh con trai|có con trai|đẻ con gái',
   'dạy|dạy dỗ|dạy bảo|uốn nắn|giáo dục|nuôi dạy|bảo ban',
   'báo hiếu|đền ơn|trả ơn|trả hiếu|phụng dưỡng|hiếu thảo|có hiếu|đền đáp|chăm sóc cha mẹ|phụng dưỡng cha mẹ|lo cho cha mẹ',
   'ngoại tình|bồ nhí|có bồ|người thứ ba|lăng nhăng|cắm sừng|có người khác|ăn vụng|cặp kè|có vợ rồi|có chồng rồi|đã có vợ|đã có chồng|lén lút|vụng trộm',
@@ -71,7 +72,9 @@ export const SYNONYMS = [
   'biết người|lòng dạ|biết mặt|đoán|nhận ra người|nhìn người|lòng người|biết một người|đánh giá con người|nhận ra|biết ai',
   'nói dối|nói láo|giấu|giấu bệnh|nói xạo|xạo|gạt|lừa|nói thật',
   'góp ý|khuyên|khuyên bảo|khuyên nhủ|nhắc nhở|nói sao cho|nói thế nào',
-  'thất bại|không ai nhận|xin việc|phỏng vấn|sập tiệm|trắng tay|tay trắng|đổ vỡ|thất nghiệp|nghỉ việc|cho thôi việc|đổ bể|vỡ mộng|thi rớt|rớt|trượt|thua lỗ|phá sản|đuổi việc|bị đuổi|sa thải|mất việc|thất nghiệp',
+  'nghỉ việc|bỏ việc|đổi việc|nhảy việc|xin nghỉ',
+  'xin việc|phỏng vấn|tìm việc|nộp đơn',
+  'thất bại|không ai nhận|sập tiệm|trắng tay|tay trắng|đổ vỡ|thất nghiệp|cho thôi việc|đổ bể|vỡ mộng|thi rớt|rớt|trượt|thua lỗ|phá sản|đuổi việc|bị đuổi|sa thải|mất việc|thất nghiệp',
   'lừa đảo|hack|mất sạch|giật hụi|bể hụi|bị gạt|bị hack|ôm tiền|bị lừa|mất tiền|mất cắp|mất trộm|không trả|quỵt|giật nợ|mất trắng',
   'cờ bạc|lô đề|số đề|đá gà|bài bạc|đánh bài|cá độ|vé số|đánh đề|chứng khoán|casino|ăn thua',
   'đánh đập|tát|bạt tai|đấm|đá tôi|thượng cẳng chân|đánh tôi|đánh vợ|vũ phu|bạo hành|bạo lực',
@@ -99,7 +102,7 @@ export const SYNONYMS = [
   'bói|coi bói|xem bói|thầy bói|tử vi|phong thủy|ngày tốt|sao hạn|gặp hạn|giải hạn|điềm|xin xăm|cúng sao|tam tai',
   // giới
   'phóng sinh|thả cá|thả chim|cứu con vật',
-  'trước hôn nhân|sống thử|tà dâm|tà hạnh|quan hệ',
+  'trước hôn nhân|ngủ với|sống thử|tà dâm|tà hạnh|quan hệ',
   'giết|giết hại|sát sanh|sát sinh|đập|bắn|đập chết|giết chết',
   'côn trùng|ốc sên|ốc|ong|rệp|mối|bọ|con chó|con mèo|chó|mèo|cá|tôm|cua|gà|heo|bò|muỗi|kiến|gián|ruồi|chuột|sâu|con vật|thú vật',
   'ăn thịt|ăn cá|ăn tôm|ăn trứng|ăn lạt|hải sản|ăn chay|ăn mặn|thịt|chay',
@@ -108,6 +111,10 @@ export const SYNONYMS = [
   'tình dục|sắc đẹp|ham sắc|mê gái|háo sắc|phim bậy|ham dục|dâm|sắc dục|phim người lớn|khiêu dâm|phim sex|dục vọng|thủ dâm|dục',
   // đạo
   'phật|nam mô|đức thế tôn|bụt|đức phật|ngài|thế tôn',
+  'khác đạo|khác tôn giáo|không cùng đạo|người khác đạo',
+  'quan âm|quán thế âm|quan thế âm|phật bà',
+  'kinh nguyệt|đến kỳ|đến tháng|hành kinh',
+  'bát quan trai|tám giới|trai giới|thọ bát',
   'quy y|tam bảo|quy y tam bảo',
   'cứu|độ cho|che chở|phù hộ|gia hộ|độ trì|cứu độ|ban phước',
   'đạo chúa|đạo khác|tôn giáo|thiên chúa|công giáo|nhiều đạo|đạo nào|theo đạo',

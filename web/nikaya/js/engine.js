@@ -54,8 +54,22 @@ export function isCrisis(q) {
 const SYLLABLE = /^[bcdghklmnpqrstvx]{0,3}[aeiouy]{1,3}(c|ch|m|n|ng|nh|p|t)?$/;
 
 // Chữ chức năng, không mang nội dung khi tìm
-const STOP = new Set(`ai à ạ anh bà bạn bao bằng bị biết bởi các cách cái cần cho chỉ chị chúng có con còn của cũng cứ dạy đã đang đây đấy để đến đều đi điều đó đối được đức em gì giải giáo giúp giùm hãy hay hỏi hơn khi kinh không là làm lại lắm lên lúc lý mà mấy mình mỗi một muốn nào này nên nếu ngài ngay ngài nghĩa người như nhưng những nhiều nói ở ông phải phật pháp qua quá ra rằng rất rồi sao sẽ sự ta tại thật thấy thế theo thì thích thích tìm tôi trả trên trong trước từ từng tới và vào vậy về vẫn vì việc với xin xem đạo lời thường gặp hiện nay luôn bài đoạn câu nhờ chút tụi cháu dùng khiến đâu thời khác đúng sai mới vừa bỏ hết chưa đừng bớt ơi vậy hả nhé nha nhau xử`.split(/\s+/).map(normWord));
+const STOP = new Set(`dạ thưa alo ai à ạ anh bà bạn bao bằng bị biết bởi các cách cái cần cho chỉ chị chúng có con còn của cũng cứ dạy đã đang đây đấy để đến đều đi điều đó đối được đức em gì giải giáo giúp giùm hãy hay hỏi hơn khi kinh không là làm lại lắm lên lúc lý mà mấy mình mỗi một muốn nào này nên nếu ngài ngay ngài nghĩa người như nhưng những nhiều nói ở ông phải phật pháp qua quá ra rằng rất rồi sao sẽ sự ta tại thật thấy thế theo thì thích thích tìm tôi trả trên trong trước từ từng tới và vào vậy về vẫn vì việc với xin xem đạo lời thường gặp hiện nay luôn bài đoạn câu nhờ chút tụi cháu dùng khiến đâu thời khác đúng sai mới vừa bỏ hết chưa đừng bớt ơi vậy hả nhé nha nhau xử`.split(/\s+/).map(normWord));
+/** Bỏ lời chào, lời thưa ở hai đầu câu ("Dạ thưa thầy cho con hỏi …ạ") để chỉ còn điều muốn hỏi */
+const HELLO = /^(?:chao buoi (?:sang|trua|chieu|toi)|cam on|(?:da|vang|alo|a|oi|hi|hello|xin chao|chao|kinh thua|kinh bach|thua|bach)(?: (?:quy|cac|duc))?(?: (?:thay|su|su co|su phu|co|bac|chu|anh|chi|ban|ad|admin|app|moi nguoi|ca nha|the ton|phat))?|(?:thay|su|ban|ad|app|moi nguoi) oi|(?:lam on |vui long )?(?:cho|xin|xin cho) (?:phep )?(?:con|toi|em|minh|chau|hoi)(?: duoc| xin| muon)*(?: hoi)?(?: la| rang| chut| mot chut)?|(?:con|toi|em|minh|chau) (?:muon|xin|co dieu muon) hoi(?: la| rang)?)(?= |$)/;
+const TAIL = / (?:a|da|voi a|vay a|nha|nhe|vay thay|giup (?:con|toi|em|minh)(?: voi)?|xin chi (?:giup|day)|(?:con|toi|em) (?:xin )?cam on(?: thay| a)?)$/;
+export function bare(q) {
+  let w = words(q);
+  for (let i = 0; i < 4; i++) {
+    const t = w.map(plainWord).join(' '), h = t.match(HELLO), e = t.match(TAIL);
+    const cut = h ? h[0].split(' ').length : 0, end = !h && e ? e[0].trim().split(' ').length : 0;
+    if (!(cut || end)) break;
+    w = w.slice(cut, w.length - end);
+  }
+  return w.join(' ');
+}
 /** Chữ quá thường, trùng nhau cũng không nói lên câu hỏi giống nhau */
+const LW = 0.35;
 const LIGHT = new Set('giờ bắt tốt ngày hoài chuyện cả thứ dù mãi luôn toàn cách tự nhau đủ ai bị sắp trời năm tháng hôm mai tuần gần'.split(' ').map(normWord));
 const STOP_PLAIN = new Set([...STOP].map((w) => plainWord(w.replace(/\d$/, ''))));
 const LIGHT_PLAIN = new Set([...LIGHT].map((w) => plainWord(w.replace(/\d$/, ''))));
@@ -135,7 +149,7 @@ export class Engine {
     const topics = new Map();          // chữ đầu → các cụm, để không phải dò cả bảng
     for (const t of TOPICS) for (const g of t.q) { const k = key(g); if (!topics.has(k[0])) topics.set(k[0], []); topics.get(k[0]).push([k.length, k, t, g]); }
     const syn = new Map();
-    SYNONYMS.forEach((g, i) => g.split('|').forEach((x) => { const k = key(x); if (!syn.has(k[0])) syn.set(k[0], []); syn.get(k[0]).push([k, i]); }));
+    SYNONYMS.forEach((g, i) => g.split('|').forEach((x) => { const k = key(x); if (plain && k.length === 1 && STOP_PLAIN.has(k[0])) return; if (!syn.has(k[0])) syn.set(k[0], []); syn.get(k[0]).push([k, i]); }));
     for (const l of syn.values()) l.sort((a, b) => b[0].length - a[0].length);
     return (this.trig[plain] = {
       topics, syn, compounds: COMPOUNDS.map(key), things: new Set(NOT_DEATH.map(fold)), mat: fold(plain ? 'mat' : 'mất'),
@@ -246,7 +260,7 @@ export class Engine {
       for (let j = i; j < i + n; j++) { taken[j] = n; done[j] = true; }
       f.set('=' + g, g === SYNONYMS.length - 1 ? 0.3 : 1.2);
     }
-    t.forEach((w, i) => { if (!done[i] && !stop.has(w) && !light.has(w)) f.set(w, 1); });
+    t.forEach((w, i) => { if (!done[i] && !stop.has(w)) f.set(w, light.has(w) ? LW : 1); });
     for (const i of a.intents) f.set('?' + i.id, 0.3);
     for (const x of a.topics) f.set('#' + x.t.n, 1);
     return f;
@@ -265,28 +279,34 @@ export class Engine {
       all.push(seen);
       for (const k of seen) df.set(k, (df.get(k) || 0) + 1);
     });
-    const idf = (k) => Math.log(1 + ANSWERS.length / (df.get(k) || 0.5)) ** 0.7;
+    // chữ không mục nào nói tới: chỉ làm giảm điểm chút ít, không được làm ý chính
+    const idf = (k) => (df.has(k) ? Math.log(1 + ANSWERS.length / df.get(k)) ** 0.7 : 1);
     for (const e of list) e.sum = [...e.f].reduce((n, [k, w]) => n + w * idf(k), 0);
-    return (this.aidx[plain] = { list, idf, all });
+    return (this.aidx[plain] = { list, idf, all, df });
   }
 
   /** Mục gần nghĩa nhất với câu hỏi: [{i, q, sim}] giảm dần, mỗi mục một lần */
-  matchAnswers(question, plain) {
-    const { list, idf, all } = this.answerIndex(plain), f = this.features(question, plain);
+  matchAnswers(asked, plain) {
+    const question = bare(asked);
+    if (!question) return [];          // chỉ có lời chào
+    const { list, idf, all, df } = this.answerIndex(plain), f = this.features(question, plain);
     const sum = [...f].reduce((n, [k, w]) => n + w * idf(k), 0);
     // ý chính của câu hỏi: đặc điểm nặng nhất (không tính chủ đề và ý định)
-    const core = [...f].filter(([k]) => !/^[#?]/.test(k)).sort((a, b) => b[1] * idf(b[0]) - a[1] * idf(a[0]))[0]?.[0];
+    const core = [...f].filter(([k]) => !/^[#?]/.test(k) && df.has(k)).sort((a, b) => b[1] * idf(b[0]) - a[1] * idf(a[0]))[0]?.[0];
     // mỗi mục nói tới được bao nhiêu phần của câu hỏi, tính chung mọi cách hỏi của mục
     const cover = all.map((u) => { let c = 0; for (const [k, w] of f) if (u.has(k)) c += w * idf(k); return c / sum; });
-    const best = new Map(), K = 1.5, same = this.said(plain)(question);
+    const best = new Map(), K = 1.5, same = this.said(plain)(question), mine = new Set(same.split(' '));
+    const like = (e) => { const w = e.same.split(' '); return w.filter((x) => mine.has(x)).length / (w.length + mine.size); };
     for (const e of list) {
-      let common = 0;
-      for (const [k, w] of f) if (e.f.has(k)) common += Math.min(w, e.f.get(k)) * idf(k);
+      let common = 0, shared = 0;
+      for (const [k, w] of f) if (e.f.has(k)) { common += Math.min(w, e.f.get(k)) * idf(k); if (w >= 1) shared++; }
       let sim = 0.7 * common / (0.7 * e.sum + 0.3 * sum) + 0.3 * cover[e.i];
       sim *= common / (common + K);              // trùng quá ít ý thì chưa đáng tin
       if (core && !all[e.i].has(core)) sim *= 0.65;
       if (e.same === same) sim = 1;
-      if (sim && (common || sim === 1) && sim > (best.get(e.i)?.sim || 0)) best.set(e.i, { i: e.i, q: e.q, sim });
+      if (!sim) continue;
+      const was = best.get(e.i), lit = like(e);
+      if (!was || sim > was.sim + 1e-9 || (sim > was.sim - 0.03 && lit > was.lit)) best.set(e.i, { i: e.i, q: e.q, sim: Math.max(sim, was?.sim || 0), lit, shared });
     }
     return [...best.values()].sort((a, b) => b.sim - a.sim);
   }
@@ -502,7 +522,7 @@ export class Engine {
     if (!a.crisis && !opts.book && a.words.length) {
       const m = this.matchAnswers(a.q, a.plain);
       if (ANSWERS[opts.pick]) m.unshift({ i: opts.pick, q: ANSWERS[opts.pick].q[0], sim: 1 });      // AI đã chọn mục
-      if (m[0]?.sim >= 0.5 && (m[0].sim > 0.85 || m[0].sim - (m[1]?.sim || 0) >= 0.08)) {      // hai mục ngang nhau thì để người hỏi chọn
+      if (m[0]?.sim >= 0.5 && (m[0].sim > 0.85 || m[0].sim - (m[1]?.sim || 0) >= 0.05)) {      // hai mục ngang nhau thì để người hỏi chọn
         const e = ANSWERS[m[0].i];
         answer = { gist: e.y, q: m[0].q, sim: m[0].sim };
         const picked = e.r.map((ref) => this.locateRef(ref)).filter(Boolean).map(({ text, ...x }) => ({
@@ -511,7 +531,7 @@ export class Engine {
         const have = new Set(picked.map((p) => p.x.u));
         out.splice(0, out.length, ...picked, ...out.filter((r) => !have.has(r.sutta.u)).slice(0, limit));
       }
-      near = m.filter((x, k) => (answer ? x.i !== m[0].i && x.sim >= 0.45 : x.sim >= 0.17)).slice(0, 3).map((x) => ANSWERS[x.i].q.includes(x.q) ? x.q : ANSWERS[x.i].q[0]);
+      near = m.filter((x, k) => (answer ? x.i !== m[0].i && x.sim >= 0.45 : x.sim >= 0.22 || (x.sim >= 0.17 && x.shared > 1))).slice(0, 3).map((x) => ANSWERS[x.i].q.includes(x.q) ? x.q : ANSWERS[x.i].q[0]);
     }
 
     const literal = a.runs.length === 1 && !a.intents.length && a.words.length <= 5 || (a.words.length <= 4 && !a.intents.length);

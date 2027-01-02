@@ -139,6 +139,28 @@ assert(e.search('Cho vay lấy lãi có tội không?').weak);
   console.log(`Câu hỏi đời thường: ${right} đúng, ${near} gợi ý đúng, ${wrong.length} sai / ${ask}`);
   assert(wrong.length <= 12 && right >= ask * 0.68 && right + near >= ask * 0.92, 'hiểu câu hỏi kém đi:\n' + wrong.join('\n'));
 }
+// Lời chào, lời thưa không được làm mất câu trả lời
+for (const q of ['làm sao để ngủ ngon', 'vô ngã là gì', 'ngồi thiền đau chân thì sao', 'năm giới là gì'])
+  for (const pre of ['Dạ ', 'Dạ thưa thầy ', 'dạ cho con hỏi ', 'Alo ', 'Chào bạn, tôi muốn hỏi ', 'Thầy ơi ']) assert(e.search(pre + q + ' ạ').answer, pre + q);
+// Câu mẫu ở trang đầu và các nút chọn đều phải có câu trả lời chọn sẵn
+{
+  const src = fs.readFileSync(new URL('js/app.js', new URL('../../web/nikaya/', import.meta.url)), 'utf8').match(/const SAMPLES = (\[[\s\S]*?\n\]);/)[1];
+  const all = [...JSON.parse(src.replace(/'/g, '"').replace(/,(\s*\])/g, '$1')).flatMap(([, qs]) => qs), ...Object.values(CLARIFY).flatMap(([, o]) => o.map(([, q]) => q))];
+  const miss = all.filter((q) => !e.search(q).answer); assert(!miss.length, 'câu mẫu chưa có câu trả lời:\n' + miss.join('\n'));
+}
+// Không được hiểu lạc sang chuyện khác: câu → chữ không được có trong câu hỏi app hiểu
+for (const [q, bad] of Object.entries({
+  'Tôi muốn nghỉ việc': 'Thi rớt', 'Xin việc ở đâu?': 'Thi rớt', 'Ngủ ngày có tội không?': 'người yêu', 'Sinh con năm nào tốt?': 'sinh ra', 'Phật có vợ không?': 'khác đạo',
+  'Con cái': 'con trai', 'Vợ tôi sắp sinh': 'con gái', 'Chồng mất, có nên lấy chồng khác?': 'khác đạo', 'Tôi buồn': 'Trầm cảm', 'Người yêu cũ đòi quay lại': 'Thất tình',
+})) assert(!e.search(q).answer?.q.includes(bad), `${q} → ${e.search(q).answer?.q}`);
+for (const q of ['Xin chào', 'Chào buổi sáng', 'Cảm ơn', 'Alo', 'Dạ']) { const r = e.search(q); assert(!r.answer && !r.near.length, `${q} → ${r.near}`); }
+for (const [q, w] of Object.entries({
+  'Làm sao hết giận?': 'ăm cách', 'Giận': 'ăm cách', 'Chồng phản bội tôi': 'Tà hạnh', 'Phụ nữ có thua kém đàn ông không?': 'không xem người nữ', 'Bát quan trai là gì?': 'Tám điều',
+  'Hút thuốc có phạm giới không?': 'không nhắc đến thuốc lá', 'Quan Âm có trong kinh Nikaya không?': 'Quan Âm', 'bi nguoi yeu bo': 'sầu khổ', 'dạ cho con hỏi làm sao để ngủ ngon': 'ngủ yên',
+})) assert(e.search(q).answer?.gist.includes(w), `${q} → ${e.search(q).answer?.gist}`);
+assert(!e.search('Cho toi hoi').near.some((q) => q.includes('côn trùng')));
+for (const a of ANSWERS) assert(!/^(Có|Không|Được)[.,]/.test(a.y), `tóm ý mở đầu bằng có/không: ${a.q[0]}`);
+
 for (const q of ['', '   ', '???', '😀😀', '<script>alert(1)</script>', 'a'.repeat(3000), 'khổ '.repeat(400), '12345', "'; drop", 'ＫＨỔ', 'KHỔ LÀ GÌ', '\n\nlàm sao hết giận\n']) e.search(q);
 
 // Chạy không cần mạng: mọi file của app phải nằm trong danh sách lưu sẵn của sw.js
